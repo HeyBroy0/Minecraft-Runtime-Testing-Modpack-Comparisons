@@ -104,3 +104,48 @@ Compare mods within a domain first. Test cross-domain combinations only when the
 ## Safety and runner trust
 
 The self-hosted runner should only execute trusted branches and manually approved benchmark jobs. Do not run arbitrary pull-request code on a personal machine. Keep the runner dedicated while a benchmark is active and avoid concurrent jobs on the same host.
+
+## Dedicated-server workflow (GitHub-hosted)
+
+The manual workflow `.github/workflows/benchmark-server.yml` runs **all selected configurations sequentially in one Ubuntu 24.04 job**. It does not fan configurations out into separate jobs. One job is one experimental session; later workflow runs may receive different runner hardware.
+
+The server adapter is archive-based rather than guessing mod versions or downloading unpinned mods. Each configuration in the matrix must provide a complete dedicated-server ZIP or tar archive, including its Fabric server, mods, configs, and a clean pre-generated world snapshot. Pin the archive with its SHA-256. The archive must be trusted: the workflow executes its declared startup command on an ephemeral GitHub-hosted runner.
+
+A minimal configuration has this shape:
+
+```json
+{
+  "id": "baseline",
+  "domains": ["server-tick"],
+  "server_pack": {
+    "url": "https://your-release-host/server-baseline.zip",
+    "sha256": "64-character-hex-sha256",
+    "server_root": ".",
+    "start_command": ["bash", "start.sh"],
+    "ready_regex": "Done \\(",
+    "startup_timeout_seconds": 300
+  }
+}
+```
+
+Each scenario defines setup commands, a benchmark command, and regexes with a capture group (prefer a named `value` group):
+
+```json
+{
+  "id": "tick-sprint",
+  "domain": "server-tick",
+  "setup_commands": [],
+  "setup_wait_seconds": 5,
+  "benchmark_command": "/tick sprint 10000",
+  "measurement_timeout_seconds": 1800,
+  "metric_patterns": {
+    "average_mspt": "Average time: (?P<value>[0-9.]+) ms per tick"
+  }
+}
+```
+
+Regexes must be checked against the actual server log for the exact Minecraft version and server distribution. This is an adapter interface, not a claim that every Minecraft version emits identical text. A scenario is only scientifically useful when its world snapshot and setup commands create a controlled workload. An empty-world tick sprint is a smoke test, not a substitute for entity, block-entity, redstone, chunk-generation, or networking workloads.
+
+For each run the adapter verifies the downloaded archive against its SHA-256, extracts a fresh copy so world mutations do not carry into the next repetition, starts one server process, waits for readiness, executes setup and benchmark commands, and saves the server log plus a JSON result.
+
+The workflow stores raw observations, server logs, host fingerprint, schedule, and analysis as a 90-day Actions artifact. Configure a matrix file in the repository and select it in the manual workflow. Do not put credentials in matrix files or archive URLs; use public release assets or a separately designed authenticated download mechanism.
