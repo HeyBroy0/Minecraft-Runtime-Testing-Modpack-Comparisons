@@ -1,0 +1,37 @@
+name: Validate benchmark harness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate example matrix
+        run: python -m json.tool configs/example-matrix.json > /dev/null
+      - name: Compile Python scripts
+        run: python -m compileall -q scripts
+      - name: Test randomized-block scheduler
+        run: python -m unittest discover -s tests -v
+      - name: Generate sample schedule
+        run: |
+          python scripts/schedule.py \
+            --matrix configs/example-matrix.json \
+            --scenario static-terrain \
+            --repetitions 5 \
+            --seed 20261226 \
+            --output schedule-preview.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-benchmark-schedule
+          path: schedule-preview.json
