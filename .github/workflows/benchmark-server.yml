@@ -1,0 +1,101 @@
+name: Dedicated server benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      matrix:
+        description: Repository path to a validated server benchmark matrix
+        required: true
+        default: configs/server-matrix.json
+        type: string
+      scenario:
+        description: Scenario ID from the selected matrix
+        required: true
+        type: string
+      repetitions:
+        description: Randomized blocks (one run per configuration per block)
+        required: true
+        default: "5"
+        type: string
+      seed:
+        description: Reproducible randomization seed
+        required: true
+        default: "20261226"
+        type: string
+      java_version:
+        description: Java version required by the selected Minecraft version
+        required: true
+        default: "25"
+        type: string
+
+permissions:
+  contents: read
+
+# One job is one experimental session. Never fan configurations out into a matrix.
+concurrency:
+  group: mcrt-dedicated-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out benchmark harness
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java_version }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate matrix and harness
+        run: |
+          python scripts/validate-matrix.py "${{ inputs.matrix }}"
+          python -m compileall -q scripts adapters
+          python -m unittest discover -s tests -v
+
+      - name: Generate randomized schedule
+        run: |
+          python scripts/schedule.py \
+            --matrix "${{ inputs.matrix }}" \
+            --scenario "${{ inputs.scenario }}" \
+            --repetitions "${{ inputs.repetitions }}" \
+            --seed "${{ inputs.seed }}" \
+            --output schedule.json
+
+      - name: Execute all configurations sequentially on this runner
+        env:
+          MCRT_MATRIX: ${{ inputs.matrix }}
+        run: |
+          python scripts/run-schedule.py \
+            --schedule schedule.json \
+            --adapter "python adapters/server.py" \
+            --output-dir results/raw
+
+      - name: Analyze successful observations
+        if: always()
+        run: |
+          if compgen -G "results/raw/r*.json" > /dev/null; then
+            python scripts/analyze.py \
+              --results results/raw \
+              --baseline baseline \
+              --output results/analysis.json
+          fi
+
+      - name: Upload raw data, logs, host fingerprint and analysis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcrt-server-${{ inputs.scenario }}-${{ github.run_id }}
+          path: |
+            results/
+            schedule.json
+          if-no-files-found: warn
+          retention-days: 90
