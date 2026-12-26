@@ -38,12 +38,14 @@ A supplied Windows screenshot showed VBS, a hypervisor, Hypervisor-enforced Code
 - If local testing is later added, isolate it from normal Windows files, applications, and the user's everyday Prism instances.
 - Avoid broad cleanup paths, arbitrary pull-request code, and scripts that spread files outside a dedicated test directory.
 - For local Ryzen testing, keep AC power, Windows/OEM power mode, and background activity consistent; capture CPU clocks, temperature, utilization, memory pressure, and thermal state where possible.
+- few clicks to run test, AI sets the tests, benchmarks, and modpack configuration comparisons and the user gets a simple application or script to run it.
+- an AI agent should not have to monitor the test throughout progression
 
 ## 3. Questions this project must answer
 
 ### GitHub worker continuity
 
-**Will one campaign stay on the same worker?** The current workflow runs all scheduled configurations sequentially in one GitHub Actions job, without matrix fan-out. That keeps the runs in the same assigned runner environment for the duration of that job. A later workflow run may receive a different runner. A single runner environment does not guarantee the same physical bare-metal host or CPU package throughout; GitHub manages/virtualizes its hosted infrastructure. Record the runner image and available hardware metadata. GitHub is suitable for validating automation and within-job comparisons, but not for proving performance specifically on the user's Ryzen 7 5800U.
+**Will one campaign stay on the same worker?** The current workflow runs all scheduled configurations sequentially in one GitHub Actions job, without matrix fan-out. That keeps the runs in the same assigned runner environment for the duration of that job. A later workflow run may receive a different runner. A single runner environment does not guarantee the same physical bare-metal host or CPU package throughout; GitHub manages/virtualizes its hosted infrastructure. Record the runner image and available hardware metadata. GitHub is suitable for validating automation and within-job comparisons, but not necessarily fully proving performance specifically on the user's Ryzen 7 5800U, but it might provide useful comparison of which mods or configurations are better.
 
 ### What should be measured?
 
