@@ -20,8 +20,10 @@ jobs:
       - name: Validate example matrix
         run: python -m json.tool configs/example-matrix.json > /dev/null
       - name: Compile Python scripts
-        run: python -m compileall -q scripts
-      - name: Test randomized-block scheduler
+        run: python -m compileall -q scripts adapters tests
+      - name: Validate dedicated-server matrix
+        run: python scripts/validate_matrix.py configs/server-matrix.json
+      - name: Test scheduler, analyzer and matrix validation
         run: python -m unittest discover -s tests -v
       - name: Generate sample schedule
         run: |
