@@ -54,7 +54,7 @@ The variable must be created by the parent or legal guardian after their review.
 
 The workflow file is `.github/workflows/build-and-benchmark-server.yml`. Its displayed name is **Build and benchmark Fabric server packs**.
 
-**Important:** GitHub only offers the manual **Run workflow** control when a `workflow_dispatch` workflow file exists on the repository's default branch. This project change is currently being proposed on a pull request branch. Merge PR #1 into `main) before expecting the workflow to appear in the Actions sidebar.
+**Important:** GitHub only offers the manual **Run workflow** control when a `workflow_dispatch` workflow file exists on the repository's default branch. This project change is currently being proposed on a pull request branch. Merge PR #1 into `main` before expecting the workflow to appear in the Actions sidebar.
 
 After PR #1 is merged:
 
