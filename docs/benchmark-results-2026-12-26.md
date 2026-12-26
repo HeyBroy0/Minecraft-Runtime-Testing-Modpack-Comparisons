@@ -36,6 +36,10 @@ Interpretation: in this tick-sprint workload, Lithium was effectively close to b
 
 Resource context (median paired percentage change vs baseline): Lithium used about **6.82% more child CPU time** and **1.41% more peak RSS**; Gluon used about **2.07% more child CPU time** and **1.35% more peak RSS**. CPU seconds cover the full Minecraft child-process lifetime (startup through stop), not only the brief sprint command.
 
+### Consistency with the earlier smoke test
+
+The earlier six-run smoke test recorded 31,845 TPS for its baseline and 25,926 TPS for Lithium, which implied about 22.83% higher derived MSPT for Lithium. The later randomized three-arm campaign did **not** reproduce that slowdown: its median paired Lithium change was -0.528%, and its three blocks ranged from -0.528% to +0.954% to -7.942%. Treat the initial smoke-test result as an unstable preliminary observation, not as the conclusion. The later campaign also pins Fabric API as a common dependency in every arm to satisfy Gluon's declared dependency, so the test baseline is not assumed to be identical to the earlier build.
+
 ## Campaign 2 — baseline vs server suite vs Gluon
 
 | Comparison | Block 1 | Block 2 | Block 3 | Median paired change |
