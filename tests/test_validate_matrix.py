@@ -1,4 +1,7 @@
+import json
+import re
 import unittest
+from pathlib import Path
 
 from scripts.validate_matrix import validate
 
@@ -41,6 +44,16 @@ def sample_matrix():
 
 
 class MatrixValidationTests(unittest.TestCase):
+
+    def test_checked_in_tick_sprint_pattern_matches_minecraft_26_3_output(self):
+        matrix_path = Path(__file__).resolve().parents[1] / "configs" / "server-matrix.json"
+        matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+        pattern = matrix["scenarios"][0]["metric_patterns"]["average_mspt"]
+        line = "Sprint completed with 1375 ticks per second, or 0.73 ms per tick"
+        match = re.search(pattern, line)
+        self.assertIsNotNone(match)
+        self.assertEqual(float(match.group("value")), 0.73)
+
     def test_valid_matrix(self):
         self.assertEqual(validate(sample_matrix()), [])
 
