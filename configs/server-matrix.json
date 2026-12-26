@@ -1,0 +1,58 @@
+{
+  "minecraft_version": "26.3",
+  "loader": "fabric",
+  "java_version": "25",
+  "baseline_config": "baseline",
+  "scenarios": [
+    {
+      "id": "tick-sprint",
+      "domain": "server-tick",
+      "description": "Initial server tick-sprint smoke test. Replace or extend with controlled workload scenarios.",
+      "setup_commands": [],
+      "setup_wait_seconds": 5,
+      "benchmark_command": "/tick sprint 10000",
+      "measurement_timeout_seconds": 1800,
+      "metric_patterns": {
+        "average_mspt": "Average time: (?P<value>[0-9.]+) ms per tick"
+      }
+    }
+  ],
+  "configurations": [
+    {
+      "id": "baseline",
+      "description": "Baseline dedicated-server archive. Replace the URL and SHA-256 with a pinned server-pack release.",
+      "domains": [
+        "server-tick"
+      ],
+      "server_pack": {
+        "url": "https://example.invalid/server-baseline.zip",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "server_root": ".",
+        "start_command": [
+          "bash",
+          "start.sh"
+        ],
+        "ready_regex": "Done \\(",
+        "startup_timeout_seconds": 300
+      }
+    },
+    {
+      "id": "candidate-example",
+      "description": "Example candidate archive. Replace with a pack differing from baseline only by the intended mod change.",
+      "domains": [
+        "server-tick"
+      ],
+      "server_pack": {
+        "url": "https://example.invalid/server-candidate.zip",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "server_root": ".",
+        "start_command": [
+          "bash",
+          "start.sh"
+        ],
+        "ready_regex": "Done \\(",
+        "startup_timeout_seconds": 300
+      }
+    }
+  ]
+}
