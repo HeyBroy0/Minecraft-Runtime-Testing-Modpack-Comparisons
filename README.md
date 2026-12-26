@@ -6,7 +6,7 @@ The project is designed to compare related mod combinations on the **same physic
 
 ## Status
 
-**GitHub Actions harness implemented; first real campaign pending.** The repository includes a sequential dedicated-server workflow, archive-based Fabric server adapter, randomized schedules, host metadata, paired analysis, and automated tests. The checked-in server matrix still contains placeholder archives, so no real Minecraft benchmark has been completed. See [GitHub-only readiness](docs/github-only-readiness.md) before dispatching a campaign.
+**GitHub Actions harness and local Fabric pack builder implemented; first real campaign pending.** The repository includes a sequential runner, checksum-verified local pack support, a pinned Fabric/Lithium build recipe, randomized schedules, host metadata, paired analysis, and automated tests. The archive workflow's checked-in matrix remains a template. No real Minecraft benchmark has been completed. See [GitHub-only readiness](docs/github-only-readiness.md) before dispatching a campaign.
 
 ## Design goals
 
@@ -23,7 +23,7 @@ The project is designed to compare related mod combinations on the **same physic
 - `configs/`: configuration and scenario definitions.
 - `scripts/schedule.py`: deterministic randomized-block schedule generator.
 - `scripts/run-schedule.py`: sequential adapter runner; fails closed if no adapter is configured.
-- `.github/workflows/`: manual self-hosted benchmark entry point and lightweight validation.
+- `.github/workflows/`: manual archive-based benchmark, automated Fabric pack build-and-benchmark, and validation.
 - `results/`: generated locally or uploaded as workflow artifacts; do not commit raw run output by default.
 
 ## Quick start: generate a schedule
@@ -108,6 +108,18 @@ The self-hosted runner should only execute trusted branches and manually approve
 ## GitHub-only readiness
 
 The workflow and its Python harness are validated with automated tests and a synthetic console server. A real benchmark requires trusted baseline/candidate server archives and checksums; the default matrix is intentionally a template. See [the GitHub-only readiness guide](docs/github-only-readiness.md) for the remaining setup and prebuilt-tool evaluation.
+
+## Automated Fabric build-and-benchmark
+
+The recommended first campaign is the manual workflow `.github/workflows/build-and-benchmark-server.yml`. It downloads the pinned official Fabric server launcher and pinned Lithium release, creates one baseline server, boots it once to generate a seeded world, then clones that exact server/world into the candidate and adds only Lithium. Both configurations are then run sequentially through the existing randomized-block scheduler on the same GitHub-hosted runner.
+
+The build pins Minecraft 26.3, Fabric Loader 0.20.1, Fabric Installer 2.0.1, and Lithium 0.26.6 for Fabric. The builder verifies Fabric metadata, checks Lithium's declared server compatibility, and verifies the mod JAR against Modrinth's SHA-512.
+
+**EULA approval is required.** Because a minor is using this workflow, a parent or legal guardian must first review the [Minecraft EULA](https://www.minecraft.net/en-us/eula) and approve acceptance on the minor's behalf. The workflow defaults the approval input to false and stops before checkout/download unless it is explicitly confirmed.
+
+The server packs remain as local directories on the temporary runner. The workflow does not upload or publish Minecraft server files or modded server packs; only run results, logs, schedule, and build metadata/checksums are uploaded. The initial `tick-sprint` scenario is a smoke test, not a substitute for entity, villager, hopper/redstone, chunk, or networking workloads.
+
+To run it, open **Actions → Build and benchmark Fabric server packs**, obtain the required parent/legal-guardian approval, then select the scenario, repetitions, schedule seed, and world seed. Start with the default three randomized blocks and inspect the uploaded logs and raw observations before making performance claims.
 
 ## Dedicated-server workflow (GitHub-hosted)
 

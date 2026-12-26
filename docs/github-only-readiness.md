@@ -1,12 +1,12 @@
 # GitHub-only benchmark readiness
 
-**State:** the GitHub Actions harness and synthetic adapter tests are implemented. A real Minecraft campaign is not yet runnable from the checked-in matrix: its archive URLs use example.invalid and its SHA-256 values are placeholders.
+**State:** the GitHub Actions harness, local Fabric pack builder, and synthetic adapter tests are implemented. No real Minecraft benchmark has yet been run. The legacy archive workflow still uses example.invalid URLs and placeholder SHA-256 values; the new build-and-benchmark workflow generates local packs at runtime and does not depend on those placeholders.
 
 This page describes the remaining external inputs and the current prebuilt-tool decision. A green validation workflow is not evidence that Minecraft has launched or that a benchmark has been measured.
 
 ## Current GitHub-only path
 
-The manual workflow at .github/workflows/benchmark-server.yml runs one sequential experimental session on one ephemeral Ubuntu 24.04 GitHub-hosted runner. It reads the Java major version from the selected matrix, validates the matrix, generates a seeded randomized-block schedule, runs one fresh server process for every scheduled observation, analyzes successful and failed observations, and uploads the run data as a 90-day Actions artifact.
+Two manual workflows are available. The legacy .github/workflows/benchmark-server.yml accepts trusted, checksum-pinned HTTPS server-pack archives. The recommended .github/workflows/build-and-benchmark-server.yml builds a matched baseline/candidate pair on one ephemeral Ubuntu 24.04 GitHub-hosted runner, then runs the same sequential randomized-block harness against those local pack directories. Neither workflow fans configurations out into separate jobs.
 
 The workflow is deliberately not a job matrix: configurations must run sequentially on the same worker during one campaign. A later workflow dispatch can receive different runner hardware. Hosted-runner measurements do not represent the target Ryzen laptop or prove bare-metal hardware continuity.
 
@@ -31,7 +31,7 @@ The existing workflow already reuses maintained GitHub Actions for checkout, Pyt
 | [MC-Runtime-Test](https://github.com/headlesshq/mc-runtime-test) | Prebuilt GitHub Action for headless Minecraft client launch and GameTest execution; its current README lists Fabric on 26.1–26.3. | Useful for a future client/functional-test workflow, not for this dedicated-server performance campaign. |
 | [Fabric Carpet](https://github.com/gnembon/fabric-carpet) | Provides useful controlled-world and server command tooling, including tick-oriented commands. | Candidate workload dependency only. Pin and verify the exact 26.3-compatible release, and keep it identical in baseline and candidate packs. |
 
-The least risky current path is therefore to keep the repository's small archive-based server adapter, randomized scheduler, and paired analyzer, while using prebuilt GitHub Actions for CI setup and artifact handling. Integrate an upstream benchmark engine only after its Fabric + Minecraft 26.3 compatibility and hosted-runner behavior are demonstrated.
+The least risky current path is to keep the repository's small dedicated-server adapter, randomized scheduler, and paired analyzer, and use maintained GitHub Actions for checkout, Java/Python setup, and artifact handling. The new builder supplies a narrowly scoped, version-pinned baseline-versus-Lithium comparison without adding another benchmark engine. Integrate an upstream engine only after its Fabric + Minecraft 26.3 compatibility and hosted-runner behavior are demonstrated.
 
 ## What the artifact contains
 

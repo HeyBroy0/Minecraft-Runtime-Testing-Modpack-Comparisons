@@ -1,0 +1,130 @@
+name: Build and benchmark Fabric server packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      guardian_eula_approval:
+        description: My parent or legal guardian has reviewed the Minecraft EULA and approved accepting it on my behalf.
+        required: true
+        default: false
+        type: boolean
+      scenario:
+        description: Scenario ID from configs/server-matrix.json
+        required: true
+        default: tick-sprint
+        type: string
+      repetitions:
+        description: Randomized blocks (one run per configuration per block)
+        required: true
+        default: 3
+        type: number
+      seed:
+        description: Reproducible randomized schedule seed
+        required: true
+        default: 20261226
+        type: number
+      world_seed:
+        description: Shared Minecraft world seed for both packs
+        required: true
+        default: "20261226"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcrt-build-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      MCRT_SCENARIO: ${{ inputs.scenario }}
+      MCRT_REPETITIONS: ${{ inputs.repetitions }}
+      MCRT_SEED: ${{ inputs.seed }}
+      MCRT_WORLD_SEED: ${{ inputs.world_seed }}
+      MCRT_MATRIX: build/server-packs/server-matrix.json
+    steps:
+      - name: Require parent or legal-guardian EULA approval
+        env:
+          APPROVED: ${{ inputs.guardian_eula_approval }}
+        run: |
+          if [[ "$APPROVED" != "true" ]]; then
+            echo "This workflow downloads and launches Minecraft server software. A parent/legal guardian must first review the current Minecraft EULA and approve its acceptance on the minor's behalf."
+            exit 1
+          fi
+
+      - name: Check out benchmark harness
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Validate harness and template matrix
+        run: |
+          python scripts/validate_matrix.py configs/server-matrix.json --allow-template
+          python -m compileall -q scripts adapters
+          python -m unittest discover -s tests -v
+
+      - name: Build matched local Fabric packs
+        run: |
+          python scripts/build_server_packs.py \
+            --config configs/server-build.json \
+            --template-matrix configs/server-matrix.json \
+            --output-dir build/server-packs \
+            --world-seed "$MCRT_WORLD_SEED" \
+            --source-revision "$GITHUB_SHA" \
+            --guardian-approved-eula
+
+      - name: Validate generated matrix and pack fingerprints
+        run: python scripts/validate_matrix.py "$MCRT_MATRIX"
+
+      - name: Generate randomized schedule
+        run: |
+          python scripts/schedule.py \
+            --matrix "$MCRT_MATRIX" \
+            --scenario "$MCRT_SCENARIO" \
+            --repetitions "$MCRT_REPETITIONS" \
+            --seed "$MCRT_SEED" \
+            --output schedule.json
+
+      - name: Execute all configurations sequentially on this runner
+        run: |
+          python scripts/run-schedule.py \
+            --schedule schedule.json \
+            --adapter "python adapters/server.py" \
+            --output-dir results/raw
+
+      - name: Analyze successful and failed observations
+        if: always()
+        run: |
+          if compgen -G "results/raw/r*.json" > /dev/null; then
+            BASELINE="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_MATRIX"], encoding="utf-8"))["baseline_config"])')"
+            python scripts/analyze.py \
+              --results results/raw \
+              --baseline "$BASELINE" \
+              --output results/analysis.json
+          fi
+
+      - name: Upload measurements and non-distributable build metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcrt-fabric-26.3-${{ inputs.scenario }}-${{ github.run_id }}
+          path: |
+            results/
+            schedule.json
+            build/server-packs/build-manifest.json
+            build/server-packs/server-matrix.json
+          if-no-files-found: warn
+          retention-days: 90

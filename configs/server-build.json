@@ -1,0 +1,32 @@
+{
+  "minecraft_version": "26.3",
+  "java_version": "25",
+  "fabric_loader_version": "0.20.1",
+  "fabric_installer_version": "2.0.1",
+  "java_heap_gb": 2,
+  "bootstrap_timeout_seconds": 900,
+  "server_startup_timeout_seconds": 900,
+  "candidate_template_id": "candidate-example",
+  "candidate_id": "candidate-lithium",
+  "server_properties": {
+    "server-port": "25565",
+    "online-mode": "false",
+    "difficulty": "normal",
+    "gamemode": "survival",
+    "max-players": "1",
+    "view-distance": "6",
+    "simulation-distance": "6",
+    "spawn-protection": "0",
+    "enable-command-block": "true",
+    "pvp": "false",
+    "allow-flight": "true",
+    "max-tick-time": "60000"
+  },
+  "mod": {
+    "name": "Lithium",
+    "slug": "lithium",
+    "project_id": "gvQqBUqZ",
+    "version_id": "W9og9eYF",
+    "version_number": "mc26.3-0.26.6-fabric"
+  }
+}

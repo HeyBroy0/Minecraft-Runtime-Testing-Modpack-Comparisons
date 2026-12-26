@@ -130,11 +130,18 @@ def validate(data):
         if not isinstance(pack, dict):
             errors.append(f"{config_id}: server_pack must be an object")
             continue
-        if not isinstance(pack.get("url"), str) or not pack["url"].strip():
-            errors.append(f"{config_id}: server_pack.url is required")
-        parsed = urlparse(str(pack.get("url", "")))
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-            errors.append(f"{config_id}: server_pack.url must be an HTTPS URL without embedded credentials")
+        has_url = isinstance(pack.get("url"), str) and bool(pack["url"].strip())
+        has_source = isinstance(pack.get("source_path"), str) and bool(pack["source_path"].strip())
+        if has_url == has_source:
+            errors.append(f"{config_id}: server_pack requires exactly one of url or source_path")
+        if has_url:
+            parsed = urlparse(pack["url"])
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+                errors.append(f"{config_id}: server_pack.url must be an HTTPS URL without embedded credentials")
+        if has_source:
+            source = Path(pack["source_path"])
+            if source.is_absolute() or ".." in source.parts or not source.parts:
+                errors.append(f"{config_id}: server_pack.source_path must be a safe relative path")
         if not re.fullmatch(r"[0-9a-fA-F]{64}", str(pack.get("sha256", ""))):
             errors.append(f"{config_id}: server_pack.sha256 must be 64 hexadecimal characters")
         start_command = pack.get("start_command")
@@ -169,6 +176,7 @@ def main():
     data = json.loads(Path(args.matrix).read_text(encoding="utf-8"))
     errors = validate(data)
     if not args.allow_template:
+        matrix_root = Path(args.matrix).resolve().parent
         for config in data.get("configurations", []) if isinstance(data, dict) else []:
             if not isinstance(config, dict):
                 continue
@@ -177,6 +185,13 @@ def main():
                 errors.append(
                     f"{config.get('id')}: replace the template URL and zero checksum before running benchmarks"
                 )
+            source_path = pack.get("source_path")
+            if isinstance(source_path, str) and source_path.strip():
+                source = (matrix_root / source_path).resolve()
+                if matrix_root not in source.parents or not source.is_dir():
+                    errors.append(
+                        f"{config.get('id')}: server_pack.source_path must be an existing directory under the matrix directory"
+                    )
     if errors:
         raise SystemExit("\n".join(f"ERROR: {error}" for error in errors))
     print("Matrix structure and server-pack references are valid.")

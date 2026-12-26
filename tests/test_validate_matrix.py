@@ -74,6 +74,21 @@ class MatrixValidationTests(unittest.TestCase):
         errors = validate(matrix)
         self.assertTrue(any("must select a baseline and at least one candidate" in error for error in errors))
 
+
+    def test_accepts_safe_local_pack_directory_path(self):
+        matrix = sample_matrix()
+        for index, config in enumerate(matrix["configurations"]):
+            config["server_pack"].pop("url")
+            config["server_pack"]["source_path"] = f"packs/config-{index}"
+        self.assertEqual(validate(matrix), [])
+
+    def test_rejects_local_pack_path_traversal(self):
+        matrix = sample_matrix()
+        matrix["configurations"][0]["server_pack"].pop("url")
+        matrix["configurations"][0]["server_pack"]["source_path"] = "../outside"
+        errors = validate(matrix)
+        self.assertTrue(any("safe relative path" in error for error in errors))
+
     def test_default_readiness_regex_is_valid(self):
         matrix = sample_matrix()
         for config in matrix["configurations"]:
