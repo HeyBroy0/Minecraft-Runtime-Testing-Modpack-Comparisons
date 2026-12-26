@@ -3,11 +3,11 @@ name: Build and benchmark Fabric server packs
 on:
   push:
     branches:
-      - benchmark/gluon-lithium
-      - benchmark/gluon-suite
+      - benchmark/gluon-lithium-all-workloads
+      - benchmark/gluon-suite-all-workloads
     paths:
-      - benchmarks/dispatch-lithium-vs-gluon.md
-      - benchmarks/dispatch-server-suite-vs-gluon.md
+      - benchmarks/dispatch-lithium-vs-gluon-all-workloads.md
+      - benchmarks/dispatch-server-suite-vs-gluon-all-workloads.md
   workflow_dispatch:
     inputs:
       campaign:
@@ -18,25 +18,25 @@ on:
         options:
           - lithium-vs-gluon
           - suite-vs-gluon
-      scenario:
-        description: Scenario ID from configs/server-matrix.json
+      workloads:
+        description: "'all' or comma-separated workload IDs (tick-sprint,entity-ai,redstone-clock,chunk-generation)"
         required: true
-        default: tick-sprint
+        default: all
         type: string
       repetitions:
-        description: Randomized blocks (one run per configuration per block)
+        description: Randomized blocks (one run per configuration per workload per block)
         required: true
         default: 3
         type: number
       seed:
         description: Reproducible randomized schedule seed
         required: true
-        default: 20261226
+        default: 20261228
         type: number
       world_seed:
         description: Shared Minecraft world seed for both packs
         required: true
-        default: "20261226"
+        default: "20261228"
         type: string
 
 permissions:
@@ -51,15 +51,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      MCRT_CAMPAIGN: ${{ inputs.campaign || (github.ref_name == 'benchmark/gluon-suite' && 'suite-vs-gluon' || 'lithium-vs-gluon') }}
-      MCRT_SCENARIO: ${{ inputs.scenario || 'tick-sprint' }}
+      MCRT_CAMPAIGN: ${{ inputs.campaign || (github.ref_name == 'benchmark/gluon-suite-all-workloads' && 'suite-vs-gluon' || 'lithium-vs-gluon') }}
+      MCRT_WORKLOADS: ${{ inputs.workloads || 'all' }}
       MCRT_REPETITIONS: ${{ inputs.repetitions || 3 }}
-      MCRT_SEED: ${{ inputs.seed || (github.ref_name == 'benchmark/gluon-suite' && 20261227 || 20261226) }}
-      MCRT_WORLD_SEED: ${{ inputs.world_seed || (github.ref_name == 'benchmark/gluon-suite' && '20261227' || '20261226') }}
-      MCRT_BUILD_CONFIG: ${{ (inputs.campaign || (github.ref_name == 'benchmark/gluon-suite' && 'suite-vs-gluon' || 'lithium-vs-gluon')) == 'suite-vs-gluon' && 'configs/server-build-suite.json' || 'configs/server-build-gluon.json' }}
-      MCRT_TEMPLATE_MATRIX: ${{ (inputs.campaign || (github.ref_name == 'benchmark/gluon-suite' && 'suite-vs-gluon' || 'lithium-vs-gluon')) == 'suite-vs-gluon' && 'configs/server-matrix-suite.json' || 'configs/server-matrix.json' }}
+      MCRT_SEED: ${{ inputs.seed || (github.ref_name == 'benchmark/gluon-suite-all-workloads' && 20261229 || 20261228) }}
+      MCRT_WORLD_SEED: ${{ inputs.world_seed || (github.ref_name == 'benchmark/gluon-suite-all-workloads' && '20261229' || '20261228') }}
+      MCRT_BUILD_CONFIG: ${{ (inputs.campaign || (github.ref_name == 'benchmark/gluon-suite-all-workloads' && 'suite-vs-gluon' || 'lithium-vs-gluon')) == 'suite-vs-gluon' && 'configs/server-build-suite.json' || 'configs/server-build-gluon.json' }}
+      MCRT_TEMPLATE_MATRIX: ${{ (inputs.campaign || (github.ref_name == 'benchmark/gluon-suite-all-workloads' && 'suite-vs-gluon' || 'lithium-vs-gluon')) == 'suite-vs-gluon' && 'configs/server-matrix-suite.json' || 'configs/server-matrix.json' }}
       MCRT_MATRIX: build/server-packs/server-matrix.json
     steps:
+      - name: Start workflow runtime clock
+        run: echo "MCRT_WORKFLOW_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Require standing parent or legal-guardian EULA approval
         env:
           APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
@@ -102,23 +105,36 @@ jobs:
       - name: Validate generated matrix and pack fingerprints
         run: python scripts/validate_matrix.py "$MCRT_MATRIX"
 
-      - name: Generate randomized schedule
+      - name: Generate randomized multi-workload schedule
         run: |
           python scripts/schedule.py \
             --matrix "$MCRT_MATRIX" \
-            --scenario "$MCRT_SCENARIO" \
+            --workloads "$MCRT_WORKLOADS" \
             --repetitions "$MCRT_REPETITIONS" \
             --seed "$MCRT_SEED" \
             --output schedule.json
 
-      - name: Execute all configurations sequentially on this runner
+      - name: Execute configurations and workloads sequentially on this runner
         run: |
           python scripts/run-schedule.py \
             --schedule schedule.json \
             --adapter "python adapters/server.py" \
             --output-dir results/raw
 
-      - name: Analyze successful and failed observations
+      - name: Record runner duration and timeout headroom
+        if: always()
+        run: |
+          if [[ -f schedule.json ]]; then
+            python scripts/runner-timing.py \
+              --started-epoch "$MCRT_WORKFLOW_STARTED_EPOCH" \
+              --timeout-minutes 360 \
+              --schedule schedule.json \
+              --results-dir results/raw \
+              --execution-summary results/raw/execution-summary.json \
+              --output results/runner-timing.json
+          fi
+
+      - name: Analyze successful and failed observations by workload
         if: always()
         run: |
           if compgen -G "results/raw/r*.json" > /dev/null; then
@@ -126,14 +142,16 @@ jobs:
             python scripts/analyze.py \
               --results results/raw \
               --baseline "$BASELINE" \
+              --execution-summary results/raw/execution-summary.json \
+              --runner-timing results/runner-timing.json \
               --output results/analysis.json
           fi
 
-      - name: Render precision-preserving Markdown report
+      - name: Render precision-preserving multi-workload report
         if: always() && hashFiles('results/analysis.json') != ''
         run: python scripts/report.py --analysis results/analysis.json --output results/analysis.md
 
-      - name: Upload measurements and non-distributable build metadata only
+      - name: Upload measurements, timing and non-distributable build metadata only
         if: always()
         uses: actions/upload-artifact@v4
         with:
