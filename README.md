@@ -118,7 +118,7 @@ The dedicated-server suite is limited to server-side replacements with a pinned 
 
 The baseline in both campaigns has the pinned Fabric API as a common dependency because Gluon requires it. Each campaign creates a separate seeded world. The benchmark arms are randomized within three blocks and execute sequentially on their own runner; the two campaigns can overlap on two different hosted runners.
 
-The initial workload remains `/tick sprint 10000`. It measures tick throughput on a mostly idle server, not all of Gluon's subsystems. It does not replace dedicated entity, villager, chunk-generation, redstone, memory-pressure, or real-client networking scenarios.
+The matrix now includes four selectable server workloads: tick-sprint, villager/entity AI, observer-clock redstone, and forced chunk generation. Select `all` or a comma-separated workload list; see [multi-workload benchmark protocol](docs/multi-workload-benchmarks.md). The batch deliberately excludes real-client networking until a protocol-aware client harness exists.
 
 ## GitHub-only readiness
 
