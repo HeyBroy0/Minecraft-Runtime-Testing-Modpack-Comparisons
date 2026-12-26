@@ -15,6 +15,7 @@ The suite contains only replacements with a pinned Fabric 26.3 build that declar
 - ServerCore 1.5.21+26.3
 - Alternate Current 1.9.0
 - Fast Noise 1.1.3+26.3, used as the current 26.3 alternative to the discontinued Noisium line
+- ZConfig 1.0.0+26.x, a required helper library for Fast Noise (not counted as an additional optimization replacement)
 - FerriteCore 9.0.0
 - ModernFix-mVUS 5.27.20-build.2, the 26.3-compatible ModernFix fork rather than claiming the upstream build itself targets 26.3
 - Krypton 0.3.2
