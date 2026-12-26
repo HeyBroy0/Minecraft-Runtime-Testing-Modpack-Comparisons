@@ -22,7 +22,7 @@ jobs:
       - name: Compile Python scripts
         run: python -m compileall -q scripts adapters tests
       - name: Validate dedicated-server matrix
-        run: python scripts/validate_matrix.py configs/server-matrix.json
+        run: python scripts/validate_matrix.py configs/server-matrix.json --allow-template
       - name: Test scheduler, analyzer and matrix validation
         run: python -m unittest discover -s tests -v
       - name: Generate sample schedule
