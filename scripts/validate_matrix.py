@@ -122,6 +122,23 @@ def validate(data):
             except re.error as exc:
                 errors.append(f"{scenario_id}.{name}: invalid regex: {exc}")
 
+        derived_metrics = scenario.get("derived_metrics", {})
+        if not isinstance(derived_metrics, dict):
+            errors.append(f"{scenario_id}: derived_metrics must be an object")
+        else:
+            for derived_name, definition in derived_metrics.items():
+                if not isinstance(definition, dict):
+                    errors.append(f"{scenario_id}.{derived_name}: derived metric definition must be an object")
+                    continue
+                if definition.get("operation") != "reciprocal_scale":
+                    errors.append(f"{scenario_id}.{derived_name}: unsupported derived metric operation")
+                source_metric = definition.get("source_metric")
+                if source_metric not in patterns:
+                    errors.append(f"{scenario_id}.{derived_name}: source_metric must name a captured metric")
+                scale = definition.get("scale")
+                if not is_number(scale) or scale <= 0:
+                    errors.append(f"{scenario_id}.{derived_name}: scale must be a positive number")
+
     for config in configs:
         if not isinstance(config, dict):
             continue
