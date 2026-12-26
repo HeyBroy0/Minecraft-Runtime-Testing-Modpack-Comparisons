@@ -57,7 +57,7 @@ jobs:
 
       - name: Validate matrix and harness
         run: |
-          python scripts/validate-matrix.py "${{ inputs.matrix }}"
+          python scripts/validate_matrix.py "${{ inputs.matrix }}"
           python -m compileall -q scripts adapters
           python -m unittest discover -s tests -v
 
