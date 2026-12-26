@@ -1,0 +1,45 @@
+{
+  "minecraft_version": "26.3",
+  "loader": "fabric",
+  "java_version": "25",
+  "baseline_config": "baseline",
+  "scenarios": [
+    {
+      "id": "static-terrain",
+      "domain": "client-rendering",
+      "description": "Fixed camera and pre-generated terrain; rendering-focused."
+    },
+    {
+      "id": "entity-stress",
+      "domain": "entity-simulation",
+      "description": "Controlled entity population; simulation-focused."
+    }
+  ],
+  "configurations": [
+    {
+      "id": "baseline",
+      "description": "Existing modpack without the candidate under test.",
+      "mods": [],
+      "domains": ["client-rendering", "entity-simulation"]
+    },
+    {
+      "id": "candidate-a",
+      "description": "Example candidate A; replace with a pinned mod artifact.",
+      "mods": ["example-mod-a"],
+      "domains": ["entity-simulation"]
+    },
+    {
+      "id": "candidate-b",
+      "description": "Example candidate B; replace with a pinned mod artifact.",
+      "mods": ["example-mod-b"],
+      "domains": ["client-rendering"]
+    },
+    {
+      "id": "candidate-a-plus-b",
+      "description": "Only include this combination when an interaction is worth testing.",
+      "mods": ["example-mod-a", "example-mod-b"],
+      "domains": ["entity-simulation", "client-rendering"],
+      "requires_explicit_interaction": true
+    }
+  ]
+}
