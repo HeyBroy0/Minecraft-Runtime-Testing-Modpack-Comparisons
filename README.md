@@ -106,6 +106,8 @@ Compare mods within a domain first. Test cross-domain combinations only when the
 The self-hosted runner should only execute trusted branches and manually approved benchmark jobs. Do not run arbitrary pull-request code on a personal machine. Keep the runner dedicated while a benchmark is active and avoid concurrent jobs on the same host.
 
 ## Gluon comparison campaigns
+Completed three-block results from both December 26 runs are summarized in [benchmark-results-2026-12-26.md](docs/benchmark-results-2026-12-26.md), with links to their raw GitHub Actions artifacts.
+
 
 The working branch `codex/gluon-precision-suite` defines two independent randomized-block campaigns. Both default to three blocks and three configurations per block (nine server processes each), with separate GitHub-hosted runners so they can execute concurrently:
 
