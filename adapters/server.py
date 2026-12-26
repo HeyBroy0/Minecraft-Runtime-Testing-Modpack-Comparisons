@@ -19,7 +19,11 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from adapters.pack_hash import sha256_directory
+if __package__ in (None, ""):
+    # Direct execution (python adapters/server.py) puts this directory on sys.path.
+    from pack_hash import sha256_directory
+else:
+    from .pack_hash import sha256_directory
 
 
 def safe_extract(archive, destination):
