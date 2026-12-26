@@ -9,6 +9,7 @@ import json
 import os
 import queue
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -167,6 +168,7 @@ def main():
     log_path.parent.mkdir(parents=True, exist_ok=True)
     lines = queue.Queue()
     started = time.monotonic()
+    child_usage_before = resource.getrusage(resource.RUSAGE_CHILDREN)
     process = subprocess.Popen(
         start_command, cwd=server_root, stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
@@ -175,6 +177,7 @@ def main():
     reader.start()
     try:
         wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
+        startup_seconds = time.monotonic() - started
         for command in scenario.get("setup_commands", []):
             process.stdin.write(command + "\n")
             process.stdin.flush()
@@ -184,6 +187,7 @@ def main():
         benchmark_command = scenario.get("benchmark_command")
         if not benchmark_command:
             raise ValueError("Scenario requires benchmark_command.")
+        benchmark_started = time.monotonic()
         process.stdin.write(benchmark_command + "\n")
         process.stdin.flush()
 
@@ -210,17 +214,34 @@ def main():
                     compiled.pop(name, None)
         if pending:
             raise TimeoutError(f"Missing metric output(s): {', '.join(pending)}")
+
+        # Derive MSPT from the unrounded integer TPS field instead of the
+        # two-decimal MSPT display text in the server log.
+        for metric_name, definition in scenario.get("derived_metrics", {}).items():
+            if definition.get("operation") != "reciprocal_scale":
+                raise ValueError(f"Unsupported derived metric operation for {metric_name}.")
+            source_metric = definition.get("source_metric")
+            source_value = metrics.get(source_metric)
+            scale = definition.get("scale", 1.0)
+            if source_value is None or source_value <= 0:
+                raise ValueError(
+                    f"Cannot derive {metric_name}: source metric {source_metric} "
+                    "is missing or non-positive."
+                )
+            metrics[metric_name] = float(scale) / float(source_value)
+
+        metrics["server_startup_seconds"] = startup_seconds
+        metrics["benchmark_measurement_seconds"] = time.monotonic() - benchmark_started
         result = {
             "run_id": run_id,
             "config_id": config_id,
             "scenario_id": scenario_id,
             "metrics": metrics,
-            "elapsed_seconds": round(time.monotonic() - started, 3),
+            "elapsed_seconds": round(time.monotonic() - started, 6),
             "server_pack_sha256": pack["sha256"],
             "server_log": str(log_path),
             "valid": True
         }
-        (output_dir / f"{run_id}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     finally:
         if process.poll() is None:
             try:
@@ -238,6 +259,23 @@ def main():
             if stream is not None:
                 stream.close()
         shutil.rmtree(work, ignore_errors=True)
+
+        # Each adapter invocation starts one Minecraft child process, so
+        # RUSAGE_CHILDREN describes this run. Ubuntu reports peak RSS in KiB.
+        if result is not None:
+            child_usage_after = resource.getrusage(resource.RUSAGE_CHILDREN)
+            result["metrics"]["server_process_cpu_seconds"] = (
+                child_usage_after.ru_utime - child_usage_before.ru_utime
+                + child_usage_after.ru_stime - child_usage_before.ru_stime
+            )
+            rss_multiplier = 1024 if sys.platform.startswith("linux") else 1
+            result["metrics"]["server_process_peak_rss_bytes"] = int(
+                child_usage_after.ru_maxrss * rss_multiplier
+            )
+            result["server_exit_code"] = process.returncode
+            (output_dir / f"{run_id}.json").write_text(
+                json.dumps(result, indent=2) + "\n", encoding="utf-8"
+            )
 
 
 if __name__ == "__main__":
