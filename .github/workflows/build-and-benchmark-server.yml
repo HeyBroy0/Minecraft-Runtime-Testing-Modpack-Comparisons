@@ -82,7 +82,7 @@ jobs:
 
       - name: Validate harness and template matrix
         run: |
-          python scripts/validate_matrix.py configs/server-matrix.json --allow-template
+          python scripts/validate_matrix.py "$MCRT_TEMPLATE_MATRIX" --allow-template
           python -m compileall -q scripts adapters
           python -m unittest discover -s tests -v
 
