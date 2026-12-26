@@ -72,6 +72,7 @@ def main():
     parser.add_argument("--repetitions", type=int, default=5)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--scenario", help="Scenario ID to include in the plan.")
+    parser.add_argument("--include-interactions", action="store_true", help="Include combinations explicitly marked as requiring interaction testing.")
     parser.add_argument("--output", default="schedule.json")
     args = parser.parse_args()
 
@@ -82,7 +83,7 @@ def main():
         if args.scenario not in scenario_ids:
             raise SystemExit(f"Unknown scenario: {args.scenario}")
         domain = next(s["domain"] for s in matrix["scenarios"] if s["id"] == args.scenario)
-        configs = [c for c in configs if domain in c.get("domains", [])]
+        configs = [c for c in configs if domain in c.get("domains", []) and (args.include_interactions or not c.get("requires_explicit_interaction", False))]
     ids = [c["id"] for c in configs]
     if not ids:
         raise SystemExit("No configurations selected for this scenario.")
