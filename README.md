@@ -117,6 +117,8 @@ The build pins Minecraft 26.3, Fabric Loader 0.20.1, Fabric Installer 2.0.1, and
 
 **EULA approval is required.** Because a minor is using this workflow, a parent or legal guardian must first review the [Minecraft EULA](https://www.minecraft.net/en-us/eula) and approve acceptance on the minor's behalf. The workflow defaults the approval input to false and stops before checkout/download unless it is explicitly confirmed.
 
+**One-page approval instructions:** [Parent / Guardian Approval](docs/parent-guardian-approval.md). This page contains the official terms links, review checklist, workflow steps, and an explanation of what the GitHub approval gate records.
+
 The server packs remain as local directories on the temporary runner. The workflow does not upload or publish Minecraft server files or modded server packs; only run results, logs, schedule, and build metadata/checksums are uploaded. The initial `tick-sprint` scenario is a smoke test, not a substitute for entity, villager, hopper/redstone, chunk, or networking workloads.
 
 To run it, open **Actions → Build and benchmark Fabric server packs**, obtain the required parent/legal-guardian approval, then select the scenario, repetitions, schedule seed, and world seed. Start with the default three randomized blocks and inspect the uploaded logs and raw observations before making performance claims.
