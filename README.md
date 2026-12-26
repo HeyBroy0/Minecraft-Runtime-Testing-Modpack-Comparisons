@@ -6,7 +6,7 @@ The project is designed to compare related mod combinations on the **same physic
 
 ## Status
 
-**GitHub Actions harness and local Fabric pack builder implemented; first real campaign pending.** The repository includes a sequential runner, checksum-verified local pack support, a pinned Fabric/Lithium build recipe, randomized schedules, host metadata, paired analysis, and automated tests. The archive workflow's checked-in matrix remains a template. No real Minecraft benchmark has been completed. See [GitHub-only readiness](docs/github-only-readiness.md) before dispatching a campaign.
+**GitHub-only harness and reproducible Minecraft server smoke-test implemented.** The December 26, 2026 campaign completed a three-block Fabric 26.3 baseline-vs-Lithium smoke test. The first run exposed two-decimal MSPT reporting and a very narrow workload, so the analysis is explicitly preliminary. This branch adds six-decimal reporting (without claiming six-decimal instrument accuracy), raw TPS retention, startup/benchmark timing, child CPU time, peak RSS, per-block deltas, and two three-arm Gluon comparison campaigns.
 
 ## Design goals
 
@@ -104,6 +104,19 @@ Compare mods within a domain first. Test cross-domain combinations only when the
 ## Safety and runner trust
 
 The self-hosted runner should only execute trusted branches and manually approved benchmark jobs. Do not run arbitrary pull-request code on a personal machine. Keep the runner dedicated while a benchmark is active and avoid concurrent jobs on the same host.
+
+## Gluon comparison campaigns
+
+The working branch `codex/gluon-precision-suite` defines two independent randomized-block campaigns. Both default to three blocks and three configurations per block (nine server processes each), with separate GitHub-hosted runners so they can execute concurrently:
+
+- `lithium-vs-gluon`: shared-dependency baseline, Lithium, and Gluon.
+- `suite-vs-gluon`: an independently built baseline, the pinned server-side replacement suite, and Gluon.
+
+The dedicated-server suite is limited to server-side replacements with a pinned Fabric 26.3 release. Rendering/UI replacements are excluded; Noisium is represented by the current Fast Noise 26.3 alternative; ModernFix is represented by the 26.3-compatible ModernFix-mVUS fork. See [Gluon comparison scope](docs/gluon-comparison-scope.md) for the included mods, exclusions, pins, and interpretation limits.
+
+The baseline in both campaigns has the pinned Fabric API as a common dependency because Gluon requires it. Each campaign creates a separate seeded world. The benchmark arms are randomized within three blocks and execute sequentially on their own runner; the two campaigns can overlap on two different hosted runners.
+
+The initial workload remains `/tick sprint 10000`. It measures tick throughput on a mostly idle server, not all of Gluon's subsystems. It does not replace dedicated entity, villager, chunk-generation, redstone, memory-pressure, or real-client networking scenarios.
 
 ## GitHub-only readiness
 
