@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Sequentially execute a generated plan through an external benchmark adapter."""
+"""Sequentially execute a generated multi-workload plan through a benchmark adapter."""
 import argparse
 import json
 import math
 import os
 import shlex
 import shutil
+import statistics
 import subprocess
 import sys
 import time
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,6 +32,10 @@ def validate_metrics(metrics):
         raise RuntimeError(f"Metrics must be finite numbers: {', '.join(map(str, invalid))}")
 
 
+def scenario_for_run(run, plan):
+    return str(run.get("scenario_id") or plan.get("scenario_id", "all"))
+
+
 def write_failure_record(path, run, plan, started_at, started, error):
     """Persist a failed attempt so partial campaigns remain auditable."""
     record = {}
@@ -41,26 +47,36 @@ def write_failure_record(path, run, plan, started_at, started, error):
             else:
                 raise ValueError("Existing adapter output is not a JSON object.")
         except (OSError, json.JSONDecodeError, ValueError):
-            # Keep malformed adapter output in the artifact for debugging.
             backup = path.with_suffix(".unparsed.txt")
             if not backup.exists():
                 path.replace(backup)
     record.update({
         "run_id": run["run_id"],
         "config_id": run["config_id"],
-        "scenario_id": plan.get("scenario_id", "all"),
+        "scenario_id": scenario_for_run(run, plan),
         "block": run["block"],
         "position_in_block": run["position_in_block"],
         "seed": plan["seed"],
         "started_at": started_at,
         "finished_at": utc_now(),
-        "runner_elapsed_seconds": round(time.monotonic() - started, 3),
+        "runner_elapsed_seconds": round(time.monotonic() - started, 6),
         "valid": False,
         "failure_reason": str(error),
     })
     if not isinstance(record.get("metrics"), dict):
         record["metrics"] = {}
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+
+
+def summarize_durations(values):
+    if not values:
+        return {"n": 0, "mean_seconds": None, "median_seconds": None, "max_seconds": None}
+    return {
+        "n": len(values),
+        "mean_seconds": statistics.fmean(values),
+        "median_seconds": statistics.median(values),
+        "max_seconds": max(values),
+    }
 
 
 def main():
@@ -71,6 +87,8 @@ def main():
     parser.add_argument("--timeout", type=int, default=2400)
     args = parser.parse_args()
 
+    campaign_started_at = utc_now()
+    campaign_started = time.monotonic()
     plan_path = Path(args.schedule).resolve()
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     if not isinstance(plan, dict) or not isinstance(plan.get("runs"), list) or not plan["runs"]:
@@ -91,7 +109,8 @@ def main():
     )
     (output_dir / "host-info.json").write_text(host.stdout, encoding="utf-8")
     failures = []
-    campaign_started_at = utc_now()
+    duration_by_workload = defaultdict(list)
+    workload_counts = defaultdict(int)
 
     for run in plan["runs"]:
         if not isinstance(run, dict):
@@ -100,6 +119,7 @@ def main():
             if key not in run:
                 raise SystemExit(f"Scheduled run is missing {key}.")
         run_id = str(run["run_id"])
+        workload_id = scenario_for_run(run, plan)
         expected = output_dir / f"{run_id}.json"
         if expected.exists():
             raise SystemExit(f"Refusing to overwrite existing result: {expected}")
@@ -109,7 +129,7 @@ def main():
         env.update({
             "MCRT_RUN_ID": run_id,
             "MCRT_CONFIG_ID": str(run["config_id"]),
-            "MCRT_SCENARIO_ID": str(plan.get("scenario_id", "all")),
+            "MCRT_SCENARIO_ID": workload_id,
             "MCRT_REPETITION": str(run["block"]),
             "MCRT_BLOCK": str(run["block"]),
             "MCRT_POSITION_IN_BLOCK": str(run["position_in_block"]),
@@ -119,7 +139,7 @@ def main():
         })
         print(
             f"[{run_id}] block={run['block']} position={run['position_in_block']} "
-            f"config={run['config_id']}",
+            f"workload={workload_id} config={run['config_id']}",
             flush=True,
         )
         try:
@@ -132,7 +152,7 @@ def main():
             for key, expected_value in (
                 ("run_id", run_id),
                 ("config_id", run["config_id"]),
-                ("scenario_id", plan.get("scenario_id", "all")),
+                ("scenario_id", workload_id),
             ):
                 if result.get(key) != expected_value:
                     raise RuntimeError(
@@ -141,34 +161,67 @@ def main():
             if result.get("valid", True) is not True:
                 raise RuntimeError(f"{expected} is marked invalid by the adapter.")
             validate_metrics(result.get("metrics"))
+            elapsed = time.monotonic() - started
             result.update({
                 "block": run["block"],
                 "position_in_block": run["position_in_block"],
                 "seed": plan["seed"],
                 "started_at": started_at,
                 "finished_at": utc_now(),
-                "runner_elapsed_seconds": round(time.monotonic() - started, 3),
+                "runner_elapsed_seconds": round(elapsed, 6),
                 "valid": True,
             })
             expected.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            duration_by_workload[workload_id].append(elapsed)
+            workload_counts[workload_id] += 1
         except Exception as exc:
-            failures.append({"run_id": run_id, "config_id": run["config_id"], "error": str(exc)})
+            elapsed = time.monotonic() - started
+            failures.append({
+                "run_id": run_id,
+                "scenario_id": workload_id,
+                "config_id": run["config_id"],
+                "error": str(exc),
+            })
+            duration_by_workload[workload_id].append(elapsed)
+            workload_counts[workload_id] += 1
             print(f"FAILED {run_id}: {exc}", file=sys.stderr, flush=True)
             write_failure_record(expected, run, plan, started_at, started, exc)
             # Continue so one transient failure does not erase later observations.
 
+    total_elapsed = time.monotonic() - campaign_started
+    run_durations = [value for values in duration_by_workload.values() for value in values]
     summary = {
         "seed": plan["seed"],
         "scenario_id": plan.get("scenario_id", "all"),
+        "workload_ids": plan.get("workload_ids", [plan.get("scenario_id", "all")]),
         "started_at": campaign_started_at,
         "finished_at": utc_now(),
+        "elapsed_seconds": round(total_elapsed, 6),
         "planned_runs": len(plan["runs"]),
         "successful_runs": len(plan["runs"]) - len(failures),
         "failed_runs": len(failures),
+        "configuration_count": len(plan.get("configuration_ids", [])),
+        "workload_count": len(plan.get("workload_ids", [plan.get("scenario_id", "all")])),
+        "repetitions": plan.get("repetitions"),
+        "runs_per_block": (
+            len(plan.get("configuration_ids", []))
+            * len(plan.get("workload_ids", [plan.get("scenario_id", "all")]))
+        ),
+        "run_duration_summary": summarize_durations(run_durations),
+        "workload_run_counts": dict(sorted(workload_counts.items())),
+        "workload_duration_summaries": {
+            workload: summarize_durations(values)
+            for workload, values in sorted(duration_by_workload.items())
+        },
         "failures": failures,
     }
     (output_dir / "execution-summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+    )
+    print(
+        f"Campaign execution: {total_elapsed:.3f}s; "
+        f"{summary['successful_runs']}/{summary['planned_runs']} successful.",
+        flush=True,
     )
     if failures:
         raise SystemExit(1)
