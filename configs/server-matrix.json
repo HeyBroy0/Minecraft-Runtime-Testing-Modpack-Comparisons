@@ -13,7 +13,15 @@
       "benchmark_command": "/tick sprint 10000",
       "measurement_timeout_seconds": 1800,
       "metric_patterns": {
-        "average_mspt": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+        "ticks_per_second": "Sprint completed with (?P<value>[0-9.]+) ticks per second, or [0-9.]+ ms per tick",
+        "server_reported_mspt_rounded": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+      },
+      "derived_metrics": {
+        "average_mspt": {
+          "operation": "reciprocal_scale",
+          "source_metric": "ticks_per_second",
+          "scale": 1000
+        }
       }
     }
   ],
