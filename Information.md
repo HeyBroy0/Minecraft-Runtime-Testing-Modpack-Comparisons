@@ -352,7 +352,7 @@ Example workflow: https://github.com/headlesshq/mc-runtime-test/blob/main/.githu
 
 Purpose discussed: run Minecraft in a headless CI environment, including Fabric/Forge/NeoForge workflows, startup, world creation/loading, GameTests, and functional checks.
 
-Previously investigated notes stated support around Minecraft 26.1–26.3 and the ability to launch a modded Fabric instance without a normal desktop session. Re-verify current supported versions, APIs, and workflow requirements before using this as a dependency.
+Previously investigated notes stated support around Minecraft 26.1–26.3 and the ability to launch a modded Fabric instance without a normal desktop session. The original research also noted that the parent project includes GitHub Actions workflows for testing multiple Minecraft versions and modloaders using workflow matrices. Re-verify current supported versions, APIs, and workflow requirements before using this as a dependency.
 
 Potential role in this project:
 
@@ -407,7 +407,7 @@ Previously investigated page: https://modrinth.com/mod/benchburner/
 
 Earlier notes described BenchBurner as a lightweight Fabric benchmark/recorder option with an overlay and benchmark recording, including FPS/frametime graphs, 1% and 0.1% lows, CPU/GPU telemetry where available, RAM usage, and CSV export. The notes also described a bundled standardized benchmark world and keyboard controls.
 
-Treat those feature details and Minecraft 26.3 compatibility as **claims to re-check against the current release documentation**. Its likely role is client-side measurement, not dedicated-server benchmark orchestration.
+The original notes also described the `B` key as opening the bundled benchmark world and the `R` key as starting/stopping manual recording; verify current keybinds before relying on them. Treat those feature details and Minecraft 26.3 compatibility as **claims to re-check against the current release documentation**. Its likely role is client-side measurement, not dedicated-server benchmark orchestration.
 
 ### F. MC-Runtime-Test versus MineBench versus Spark versus Carpet
 
@@ -810,7 +810,7 @@ Third-party tool capabilities and compatibility can change. Confirm from the pro
 The initial consolidated notes contained these embedded visual references. They are retained here as historical context, not as authoritative technical sources or evidence of mod compatibility:
 
 - Minecraft icon image: https://images.openai.com/static-rsc-4/uq3hDC6zKpOY6uW0qhBNlWA0inVG0cfy5i5bRNbBMwCa70DHvOoS6NOSPb1EMHKIIYJfDAeZifnpuLMilbP2HXmZO72-AinuiQLF1aVjXwA7j91EEHySsCKyN2yANtLqLpH2HJy5r8e-W2vB9QQ9JINOtsKeNeFTZlK54214V_U?purpose=inline
-- “Socialist Enviro-Sensitive Minecrafting | Shuffle Collective” image: https://images.openai.com/static-rsc-4/Vfl9wV9xN1srSQrxbdkB-HMHm8g1mYnwAxVey5IARCHYPwX3fgp8zmOqjoqrqTKX8e4KGmaPn7E6dA0S5j1B3RroyNV-wKC0Wnk3t-5IgfDQD-4oAnF7G7iciKr4B3L3HLGHJk8vDH6pD1nH0zMaOa5enAbLx8npzYSr6j04OTuY?purpose=inline
+- “Socialist Enviro-Sensitive Minecrafting | Shuffle Collective” image: https://images.openai.com/static-rsc-4/Vfl9wqVxN1srSQrxbdkB-HMHm8g1mYnwAxVey5IARCHYPwX3fgp8zmOqjoqrqTKX8e4KGmaPn7E6dA0S5j1B3RroyNV-wKC0Wnk3t-5IgfDQD-4oAnF7G7iciKr4B3L3HLGHJk8vDH6pD1nH0zMaOa5enAbLx8npzYSr6j04OTuY?purpose=inline
 - “Sergent_Patate — MineMev” image: https://images.openai.com/static-rsc-4/LKPWpqiBD3id2H50V5AWjzbLPxcwHdPPuUbfu-nqMffBzXW4dkor95_HPnPHeQXR-qW5Dy9zhOwxfYYNQpf8VEnnU1g7eREgCDebb9mbvwE7hn21yg9yX0V20HtjDcfvIZYwRjJEqXA3kYpFgLInwZ58vi4Nq3WXZRdEfRtfIA0?purpose=inline
 - Minecraft 1.18 Experimental Snapshot 5 image/article reference: https://images.openai.com/static-rsc-4/ItNg-iGo7zLxzoolIJoWZcPvVpczEPxMRsCIMvl3DyMRQYwYGZqDr_oeHBJKE1bHb8FYrBZbHqXuPIsuGjgYvzmV84wJlvdi-C6VmJ0vU6-C8XPPFDd2PrQafZWoMmIpwMCG7hsqxE98rrINS97ZWQy79VlH3Flp8TEu00zVe9k?purpose=inline
 - “Vendetta Gaming Community - Minecraft Server IP” image: https://images.openai.com/static-rsc-4/ilXdhELXjNDbYEZ6F941mByuBxRLkE3c2Zrtq_Pw8vX8FBInNxRNotP1GRqUN2Bww1kAoiT35U_o0ZaYMnlqWtccr4DLG4SXo1iuhO-iZqLADcCx3ovsDUIzCZiJQBwwEY0VB-hg-fBH4R78hF7fBMPZZEDpMmsz_O141bZ8wlA?purpose=inline
