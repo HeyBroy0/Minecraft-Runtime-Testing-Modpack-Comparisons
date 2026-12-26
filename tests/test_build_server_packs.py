@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -34,6 +36,20 @@ class BuildServerPacksTests(unittest.TestCase):
             "version_id": "W9og9eYF",
             "version_number": "mc26.3-0.26.6-fabric",
         }
+
+    def test_builder_cli_imports_when_executed_as_a_script(self):
+        repository_root = Path(__file__).resolve().parents[1]
+        script = repository_root / "scripts" / "build_server_packs.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"],
+            cwd=repository_root,
+            text=True,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--guardian-approved-eula", result.stdout)
 
     def test_selects_exact_compatible_server_mod_version(self):
         selected = select_modrinth_file(self.modrinth_version(), self.expected_mod(), "26.3")
