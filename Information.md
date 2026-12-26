@@ -3,6 +3,7 @@
 > Concise project context for AI agents and contributors.  
 > Updated: 2026-12-26  
 > Repository: https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons
+### Update: When asked to write a summary Do not overwrite or change this file instead create a new file with any additional important project context or decision changes. The several files will be compared and merged to ultimately produce an updated version of this file. Do not create a PR for changing this file just create a new file in the repository or if asked to merge them and comparison was done then this file can be changed.
 
 ## 1. Purpose and desired outcome
 
