@@ -179,18 +179,30 @@ def main():
     try:
         wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
         startup_seconds = time.monotonic() - started
+        setup_started = time.monotonic()
         for command in scenario.get("setup_commands", []):
             process.stdin.write(command + "\n")
             process.stdin.flush()
         setup_wait = float(scenario.get("setup_wait_seconds", 5))
         if setup_wait:
             time.sleep(setup_wait)
-        benchmark_command = scenario.get("benchmark_command")
-        if not benchmark_command:
-            raise ValueError("Scenario requires benchmark_command.")
+        workload_setup_seconds = time.monotonic() - setup_started
+
+        benchmark_commands = scenario.get("benchmark_commands")
+        if benchmark_commands is None:
+            benchmark_command = scenario.get("benchmark_command")
+            benchmark_commands = [benchmark_command] if benchmark_command else []
+        if (
+            not isinstance(benchmark_commands, list)
+            or not benchmark_commands
+            or any(not isinstance(command, str) or not command.strip() for command in benchmark_commands)
+        ):
+            raise ValueError("Scenario requires a non-empty benchmark_command or benchmark_commands array.")
+
         benchmark_started = time.monotonic()
-        process.stdin.write(benchmark_command + "\n")
-        process.stdin.flush()
+        for command in benchmark_commands:
+            process.stdin.write(command + "\n")
+            process.stdin.flush()
 
         patterns = scenario.get("metric_patterns", {})
         if not patterns:
@@ -232,12 +244,16 @@ def main():
             metrics[metric_name] = float(scale) / float(source_value)
 
         metrics["server_startup_seconds"] = startup_seconds
+        metrics["workload_setup_seconds"] = workload_setup_seconds
         metrics["benchmark_measurement_seconds"] = time.monotonic() - benchmark_started
+        metrics["benchmark_commands_count"] = len(benchmark_commands)
         result = {
             "run_id": run_id,
             "config_id": config_id,
             "scenario_id": scenario_id,
             "metrics": metrics,
+            "workload_parameters": scenario.get("parameters", {}),
+            "benchmark_commands": benchmark_commands,
             "elapsed_seconds": round(time.monotonic() - started, 6),
             "server_pack_sha256": pack["sha256"],
             "server_log": str(log_path),
