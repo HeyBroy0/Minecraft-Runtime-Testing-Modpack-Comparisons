@@ -81,11 +81,14 @@ jobs:
 
       - name: Analyze successful observations
         if: always()
+        env:
+          MCRT_MATRIX: ${{ inputs.matrix }}
         run: |
           if compgen -G "results/raw/r*.json" > /dev/null; then
+            BASELINE="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_MATRIX"]))["baseline_config"])')"
             python scripts/analyze.py \
               --results results/raw \
-              --baseline baseline \
+              --baseline "$BASELINE" \
               --output results/analysis.json
           fi
 
