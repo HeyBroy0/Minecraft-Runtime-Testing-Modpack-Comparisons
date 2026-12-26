@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 def validate(data):
     errors = []
@@ -23,8 +24,12 @@ def validate(data):
         if not pack.get("url"): errors.append(f"{config.get('id')}: server_pack.url is required")
         if not re.fullmatch(r"[0-9a-fA-F]{64}", str(pack.get("sha256", ""))):
             errors.append(f"{config.get('id')}: server_pack.sha256 must be 64 hexadecimal characters")
+        parsed = urlparse(str(pack.get("url", "")))
+        if parsed.scheme != "https" or not parsed.netloc:
+            errors.append(f"{config.get('id')}: server_pack.url must be an HTTPS URL")
         if not isinstance(pack.get("start_command"), list) or not pack.get("start_command"):
             errors.append(f"{config.get('id')}: server_pack.start_command must be a non-empty array")
+
     for scenario in scenarios:
         if not isinstance(scenario, dict): continue
         if not scenario.get("benchmark_command"): errors.append(f"{scenario.get('id')}: benchmark_command is required")
@@ -43,9 +48,16 @@ def validate(data):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("matrix")
+    parser.add_argument("--allow-template", action="store_true",
+                        help="Permit example.invalid URLs and all-zero checksums for CI schema tests.")
     args = parser.parse_args()
     data = json.loads(Path(args.matrix).read_text(encoding="utf-8"))
     errors = validate(data)
+    if not args.allow_template:
+        for config in data.get("configurations", []):
+            pack = config.get("server_pack") or {}
+            if ".invalid" in str(pack.get("url", "")) or str(pack.get("sha256", "")) == "0" * 64:
+                errors.append(f"{config.get('id')}: replace the template URL and zero checksum before running benchmarks")
     if errors: raise SystemExit("\n".join(f"ERROR: {x}" for x in errors))
     print("Matrix structure and server-pack references are valid.")
 
