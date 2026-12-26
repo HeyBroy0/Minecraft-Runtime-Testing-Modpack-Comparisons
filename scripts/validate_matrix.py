@@ -86,11 +86,15 @@ def validate(data):
         if isinstance(domain, str) and domain:
             selected = [
                 item for item in configs
-                if isinstance(item, dict) and domain in item.get("domains", [])
+                if isinstance(item, dict) and isinstance(item.get("domains"), list) and domain in item["domains"]
             ]
             if len(selected) < 2:
                 errors.append(f"{scenario_id}: domain '{domain}' must select a baseline and at least one candidate")
-            if baseline in config_by_id and domain not in config_by_id[baseline].get("domains", []):
+            baseline_config = config_by_id.get(baseline) if isinstance(baseline, str) else None
+            baseline_domains = baseline_config.get("domains") if baseline_config else None
+            if baseline_config and (
+                not isinstance(baseline_domains, list) or domain not in baseline_domains
+            ):
                 errors.append(f"{scenario_id}: baseline_config '{baseline}' is not enabled for domain '{domain}'")
 
         if not isinstance(scenario.get("benchmark_command"), str) or not scenario["benchmark_command"].strip():
@@ -144,7 +148,7 @@ def validate(data):
             errors.append(f"{config_id}: server_pack.server_root must be a string")
         if not is_number(pack.get("startup_timeout_seconds", 300)):
             errors.append(f"{config_id}: startup_timeout_seconds must be a positive number")
-        ready_regex = pack.get("ready_regex", r"Done \\(")
+        ready_regex = pack.get("ready_regex", r"Done \(")
         try:
             re.compile(ready_regex)
         except (re.error, TypeError) as exc:

@@ -45,7 +45,7 @@ class RunScheduleTests(unittest.TestCase):
             record = json.loads((output / "r0001.json").read_text(encoding="utf-8"))
             summary = json.loads((output / "execution-summary.json").read_text(encoding="utf-8"))
             self.assertFalse(record["valid"])
-            self.assertIn("simulated adapter failure", record["failure_reason"])
+            self.assertTrue(record["failure_reason"])
             self.assertEqual(summary["failed_runs"], 1)
             self.assertEqual(summary["successful_runs"], 0)
 

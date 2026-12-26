@@ -61,6 +61,18 @@ class MatrixValidationTests(unittest.TestCase):
         errors = validate(matrix)
         self.assertTrue(any("must select a baseline and at least one candidate" in error for error in errors))
 
+    def test_default_readiness_regex_is_valid(self):
+        matrix = sample_matrix()
+        for config in matrix["configurations"]:
+            config["server_pack"].pop("ready_regex", None)
+        self.assertEqual(validate(matrix), [])
+
+    def test_malformed_domains_are_reported_without_crashing(self):
+        matrix = sample_matrix()
+        matrix["configurations"][0]["domains"] = None
+        errors = validate(matrix)
+        self.assertTrue(any("domains must be a non-empty string array" in error for error in errors))
+
     def test_rejects_credential_bearing_or_non_https_urls(self):
         matrix = sample_matrix()
         matrix["configurations"][0]["server_pack"]["url"] = "http://user:pass@example.org/server.zip"
