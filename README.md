@@ -112,7 +112,7 @@ The working branch `codex/gluon-precision-suite` defines two independent randomi
 - `lithium-vs-gluon`: shared-dependency baseline, Lithium, and Gluon.
 - `suite-vs-gluon`: an independently built baseline, the pinned server-side replacement suite, and Gluon.
 
-The dedicated-server suite is limited to server-side replacements with a pinned Fabric 26.3 release. Rendering/UI replacements are excluded; Noisium is represented by the current Fast Noise 26.3 alternative; ModernFix is represented by the 26.3-compatible ModernFix-mVUS fork. See [Gluon comparison scope](docs/gluon-comparison-scope.md) for the included mods, exclusions, pins, and interpretation limits.
+The dedicated-server suite is limited to server-side replacements with a pinned Fabric 26.3 release. Rendering/UI replacements are excluded; Noisium is represented by the current Fast Noise 26.3 alternative (with its required ZConfig library); ModernFix is represented by the 26.3-compatible ModernFix-mVUS fork. See [Gluon comparison scope](docs/gluon-comparison-scope.md) for the included mods, exclusions, pins, and interpretation limits.
 
 The baseline in both campaigns has the pinned Fabric API as a common dependency because Gluon requires it. Each campaign creates a separate seeded world. The benchmark arms are randomized within three blocks and execute sequentially on their own runner; the two campaigns can overlap on two different hosted runners.
 
