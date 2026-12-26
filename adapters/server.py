@@ -200,6 +200,9 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
         reader.join(timeout=3)
+        for stream in (process.stdin, process.stdout):
+            if stream is not None:
+                stream.close()
         shutil.rmtree(work, ignore_errors=True)
 
 

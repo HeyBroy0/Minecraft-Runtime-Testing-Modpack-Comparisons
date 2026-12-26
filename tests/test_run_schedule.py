@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import run_schedule
+import scripts.run_schedule as run_schedule
 
 
 class RunScheduleTests(unittest.TestCase):
