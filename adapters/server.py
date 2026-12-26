@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Run one isolated dedicated-server benchmark using a checksum-pinned server-pack archive.
+
+The archive must contain the complete server distribution and a clean, pre-generated
+world snapshot. Scenario commands and metric regexes are declared in the matrix.
+"""
+import hashlib
+import json
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import threading
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+
+def safe_extract(archive, destination):
+    destination = destination.resolve()
+    def safe_target(name):
+        target = (destination / name).resolve()
+        if target != destination and destination not in target.parents:
+            raise ValueError(f"Archive contains unsafe path: {name}")
+        return target
+
+    destination.mkdir(parents=True, exist_ok=True)
+    if zipfile.is_zipfile(archive):
+        with zipfile.ZipFile(archive) as zf:
+            for item in zf.infolist():
+                safe_target(item.filename)
+            zf.extractall(destination)
+    elif tarfile.is_tarfile(archive):
+        with tarfile.open(archive, "r:*") as tf:
+            for item in tf.getmembers():
+                safe_target(item.name)
+                if item.issym() or item.islnk():
+                    raise ValueError("Server-pack archives may not contain links.")
+            tf.extractall(destination, filter="data")
+    else:
+        raise ValueError("Server pack must be a ZIP or tar archive.")
+
+
+def obtain_pack(pack, cache_root):
+    url, expected = pack.get("url"), pack.get("sha256")
+    if not url or not expected or not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+        raise ValueError("Each configuration requires server_pack.url and a 64-character SHA-256.")
+    cache_root.mkdir(parents=True, exist_ok=True)
+    archive = cache_root / f"{expected.lower()}.archive"
+    if not archive.exists():
+        temporary = archive.with_suffix(".download")
+        request = urllib.request.Request(url, headers={"User-Agent": "MCRT-benchmark-harness/1"})
+        with urllib.request.urlopen(request, timeout=90) as response, temporary.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        actual = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        if actual.lower() != expected.lower():
+            temporary.unlink(missing_ok=True)
+            raise ValueError(f"Server-pack checksum mismatch: expected {expected}, got {actual}")
+        temporary.replace(archive)
+    actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if actual.lower() != expected.lower():
+        archive.unlink(missing_ok=True)
+        raise ValueError("Cached server pack failed SHA-256 verification.")
+    return archive
+
+
+def wait_for_pattern(lines, pattern, timeout, process, label):
+    compiled = re.compile(pattern, re.IGNORECASE)
+    deadline = time.monotonic() + timeout
+    collected = []
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"Server exited while waiting for {label} (exit {process.returncode}).")
+        try:
+            line = lines.get(timeout=min(0.5, max(0.01, deadline - time.monotonic())))
+        except queue.Empty:
+            continue
+        collected.append(line)
+        if compiled.search(line):
+            return collected
+    raise TimeoutError(f"Timed out waiting for {label}: {pattern}")
+
+
+def output_reader(stream, lines, log_path):
+    with log_path.open("a", encoding="utf-8", errors="replace") as log:
+        for line in iter(stream.readline, ""):
+            log.write(line)
+            log.flush()
+            lines.put(line.rstrip("\r\n"))
+
+
+def main():
+    run_id = os.environ["MCRT_RUN_ID"]
+    config_id = os.environ["MCRT_CONFIG_ID"]
+    scenario_id = os.environ["MCRT_SCENARIO_ID"]
+    matrix_path = Path(os.environ.get("MCRT_MATRIX", "configs/benchmark-matrix.json"))
+    output_dir = Path(os.environ["MCRT_OUTPUT_DIR"])
+    matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+    config = next((x for x in matrix["configurations"] if x["id"] == config_id), None)
+    scenario = next((x for x in matrix["scenarios"] if x["id"] == scenario_id), None)
+    if config is None or scenario is None:
+        raise ValueError(f"Unknown config/scenario: {config_id}/{scenario_id}")
+    pack = config.get("server_pack") or {}
+    cache = Path(".cache/server-packs")
+    archive = obtain_pack(pack, cache)
+
+    # Extract afresh for every run so world mutations cannot leak between repetitions.
+    work = Path(".work") / run_id
+    if work.exists():
+        shutil.rmtree(work)
+    safe_extract(archive, work)
+    server_root = (work / pack.get("server_root", ".")).resolve()
+    if server_root != work.resolve() and work.resolve() not in server_root.parents:
+        raise ValueError("server_root must remain inside the extracted archive.")
+    start_command = pack.get("start_command")
+    if not isinstance(start_command, list) or not start_command:
+        raise ValueError("server_pack.start_command must be a non-empty argument array.")
+    ready_pattern = pack.get("ready_regex", r"Done \(")
+    timeout = int(pack.get("startup_timeout_seconds", 300))
+    log_path = output_dir / f"{run_id}.server.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    lines = queue.Queue()
+    started = time.monotonic()
+    process = subprocess.Popen(
+        start_command, cwd=server_root, stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+    )
+    reader = threading.Thread(target=output_reader, args=(process.stdout, lines, log_path), daemon=True)
+    reader.start()
+    try:
+        wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
+        for command in scenario.get("setup_commands", []):
+            process.stdin.write(command + "\n")
+            process.stdin.flush()
+        setup_wait = float(scenario.get("setup_wait_seconds", 5))
+        if setup_wait:
+            time.sleep(setup_wait)
+        benchmark_command = scenario.get("benchmark_command")
+        if not benchmark_command:
+            raise ValueError("Scenario requires benchmark_command.")
+        process.stdin.write(benchmark_command + "\n")
+        process.stdin.flush()
+
+        patterns = scenario.get("metric_patterns", {})
+        if not patterns:
+            raise ValueError("Scenario requires metric_patterns with at least one metric.")
+        metrics = {}
+        pending = dict(patterns)
+        compiled = {name: re.compile(pattern, re.IGNORECASE) for name, pattern in pending.items()}
+        deadline = time.monotonic() + int(scenario.get("measurement_timeout_seconds", 1800))
+        while pending and time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"Server exited during benchmark (exit {process.returncode}).")
+            try:
+                line = lines.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            for name, pattern in list(compiled.items()):
+                match = pattern.search(line)
+                if match:
+                    raw = match.groupdict().get("value") if match.groupdict() else match.group(1)
+                    metrics[name] = float(raw)
+                    pending.pop(name, None)
+                    compiled.pop(name, None)
+        if pending:
+            raise TimeoutError(f"Missing metric output(s): {', '.join(pending)}")
+        result = {
+            "run_id": run_id,
+            "config_id": config_id,
+            "scenario_id": scenario_id,
+            "metrics": metrics,
+            "elapsed_seconds": round(time.monotonic() - started, 3),
+            "server_pack_sha256": pack["sha256"],
+            "server_log": str(log_path),
+            "valid": True
+        }
+        (output_dir / f"{run_id}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    finally:
+        if process.poll() is None:
+            try:
+                process.stdin.write("stop\n")
+                process.stdin.flush()
+                process.wait(timeout=30)
+            except (BrokenPipeError, subprocess.TimeoutExpired):
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+        reader.join(timeout=3)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print(f"server adapter error: {exc}", file=sys.stderr)
+        raise
