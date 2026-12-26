@@ -115,13 +115,13 @@ The recommended first campaign is the manual workflow `.github/workflows/build-a
 
 The build pins Minecraft 26.3, Fabric Loader 0.20.1, Fabric Installer 2.0.1, and Lithium 0.26.6 for Fabric. The builder verifies Fabric metadata, checks Lithium's declared server compatibility, and verifies the mod JAR against Modrinth's SHA-512.
 
-**EULA approval is required.** Because a minor is using this workflow, a parent or legal guardian must first review the [Minecraft EULA](https://www.minecraft.net/en-us/eula) and approve acceptance on the minor's behalf. The workflow defaults the approval input to false and stops before checkout/download unless it is explicitly confirmed.
+**Parent/legal-guardian approval is required.** Before any benchmark, a parent or legal guardian must review the [Minecraft EULA](https://www.minecraft.net/en-us/eula) and authorize acceptance on the minor's behalf. The guardian sets the repository Actions variable `MCRT_GUARDIAN_EULA_APPROVED` to the exact value `true` once. The workflow checks this standing approval before checkout or downloads; it is not asked on every run. The guardian can revoke it by deleting the variable or changing it to `false`.
 
-**One-page approval instructions:** [Parent / Guardian Approval](docs/parent-guardian-approval.md). This page contains the official terms links, review checklist, workflow steps, and an explanation of what the GitHub approval gate records.
+**One-page instructions:** [Parent / Guardian Approval](docs/parent-guardian-approval.md). It includes the review checklist, exact GitHub Settings steps, how to run the workflow after merge, and how to revoke approval.
 
 The server packs remain as local directories on the temporary runner. The workflow does not upload or publish Minecraft server files or modded server packs; only run results, logs, schedule, and build metadata/checksums are uploaded. The initial `tick-sprint` scenario is a smoke test, not a substitute for entity, villager, hopper/redstone, chunk, or networking workloads.
 
-To run it, open **Actions → Build and benchmark Fabric server packs**, obtain the required parent/legal-guardian approval, then select the scenario, repetitions, schedule seed, and world seed. Start with the default three randomized blocks and inspect the uploaded logs and raw observations before making performance claims.
+After PR #1 is merged into the default branch, open **Actions → Build and benchmark Fabric server packs**, then select the scenario, repetitions, schedule seed, and world seed. GitHub only exposes the manual workflow-dispatch control when the workflow file is on the default branch. Start with the default three randomized blocks and inspect the uploaded logs and raw observations before making performance claims.
 
 ## Dedicated-server workflow (GitHub-hosted)
 
