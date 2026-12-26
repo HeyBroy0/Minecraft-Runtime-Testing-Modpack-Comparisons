@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 from copy import deepcopy
 from pathlib import Path
 
@@ -145,13 +146,16 @@ def select_modrinth_file(version, expected, minecraft_version):
             "Pinned mod version is not declared compatible with dedicated/server-side use: "
             f"{version.get('environment')!r}"
         )
+    provided_dependencies = set(expected.get("provided_dependency_ids", []))
     required = [
         dependency for dependency in version.get("dependencies", [])
         if dependency.get("dependency_type") == "required"
+        and dependency.get("project_id") not in provided_dependencies
+        and dependency.get("version_id") not in provided_dependencies
     ]
     if required:
         raise ValueError(
-            "Pinned mod version declares required dependencies not listed in this build lock: "
+            "Pinned mod version declares required dependencies not included in the common pack: "
             + ", ".join(str(item.get("project_id") or item.get("version_id")) for item in required)
         )
 
@@ -279,43 +283,150 @@ def write_pack_manifest(server_root, common, mods):
     )
 
 
+def normalize_profiles(config):
+    """Return explicit candidate profiles, preserving support for the legacy one-mod lock."""
+    profiles = config.get("profiles")
+    if not profiles:
+        profiles = [{
+            "id": config["candidate_id"],
+            "template_id": config["candidate_template_id"],
+            "description": f"Same Fabric server and world with pinned {config['mod']['name']} candidate only.",
+            "mods": [config["mod"]],
+        }]
+    if not isinstance(profiles, list) or not profiles:
+        raise ValueError("Build config profiles must be a non-empty array.")
+    ids = [profile.get("id") for profile in profiles if isinstance(profile, dict)]
+    if len(ids) != len(profiles) or any(not isinstance(value, str) or not value.strip() for value in ids):
+        raise ValueError("Every candidate profile needs a non-empty id.")
+    if len(ids) != len(set(ids)):
+        raise ValueError("Candidate profile IDs must be unique.")
+    for profile in profiles:
+        if not isinstance(profile.get("mods"), list) or not profile["mods"]:
+            raise ValueError(f"Candidate profile {profile['id']} must list at least one mod.")
+    return profiles
+
+
+def resolve_mod_file(mod_cfg, minecraft_version, download_dir):
+    """Resolve one immutable Modrinth version or CurseForge file ID and download its JAR."""
+    source = str(mod_cfg.get("source", "modrinth")).lower()
+    if source == "modrinth":
+        version_url = f"{MODRINTH_API}/version/{urllib.parse.quote(mod_cfg['version_id'], safe='')}"
+        mod_version = fetch_json(version_url)
+        metadata = select_modrinth_file(mod_version, mod_cfg, minecraft_version)
+        filename = metadata["filename"]
+        if Path(filename).name != filename or not filename.lower().endswith(".jar"):
+            raise ValueError(f"Unsafe or non-JAR mod filename: {filename}")
+        destination = download_dir / f"{metadata['project_id']}-{metadata['version_id']}-{filename}"
+        download_file(
+            metadata["url"], destination,
+            expected_hash=metadata["sha512"], algorithm="sha512",
+            allowed_hosts={"cdn.modrinth.com"},
+        )
+        metadata["source"] = "Modrinth"
+        metadata["path"] = str(destination)
+        metadata["slug"] = mod_cfg.get("slug")
+        metadata["display_name"] = mod_cfg["name"]
+        return metadata
+
+    if source == "curseforge":
+        project_id = int(mod_cfg["project_id"])
+        file_id = int(mod_cfg["file_id"])
+        filename = mod_cfg["filename"]
+        if Path(filename).name != filename or not filename.lower().endswith(".jar"):
+            raise ValueError(f"Unsafe or non-JAR CurseForge filename: {filename}")
+        download_url = (
+            f"https://www.curseforge.com/api/v1/mods/{project_id}/files/{file_id}/download"
+        )
+        destination = download_dir / f"{project_id}-{file_id}-{filename}"
+        downloaded = download_file(
+            download_url, destination, algorithm="sha512",
+            allowed_hosts={
+                "www.curseforge.com", "edge.forgecdn.net",
+                "mediafilez.forgecdn.net", "media.forgecdn.net",
+            },
+        )
+        try:
+            with zipfile.ZipFile(destination) as jar:
+                metadata = json.loads(jar.read("fabric.mod.json").decode("utf-8"))
+        except (OSError, KeyError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
+            destination.unlink(missing_ok=True)
+            raise ValueError(f"CurseForge file {file_id} is not a readable Fabric mod JAR.") from exc
+        if metadata.get("id") != mod_cfg.get("mod_id"):
+            raise ValueError(
+                f"CurseForge JAR mod id mismatch: expected {mod_cfg.get('mod_id')}, "
+                f"got {metadata.get('id')}"
+            )
+        if str(metadata.get("version")) != str(mod_cfg.get("version_number")):
+            raise ValueError(
+                f"CurseForge JAR version mismatch: expected {mod_cfg.get('version_number')}, "
+                f"got {metadata.get('version')}"
+            )
+        if minecraft_version not in str((metadata.get("depends") or {}).get("minecraft", "")):
+            raise ValueError("CurseForge JAR does not declare the pinned Minecraft version.")
+        if "fabric-api" not in (metadata.get("depends") or {}):
+            raise ValueError("Gluon JAR does not declare its Fabric API dependency.")
+        return {
+            "project_id": project_id,
+            "file_id": file_id,
+            "version_id": str(file_id),
+            "version_number": str(metadata["version"]),
+            "filename": filename,
+            "sha512": downloaded["sha512"],
+            "size": downloaded["size"],
+            "source": "CurseForge",
+            "url": download_url,
+            "display_name": mod_cfg["name"],
+            "mod_id": metadata["id"],
+            "path": str(destination),
+        }
+
+    raise ValueError(f"Unsupported mod source {source!r}; use Modrinth or CurseForge.")
+
+
 def make_runtime_matrix(template, output_dir, config, pack_hashes):
     matrix = deepcopy(template)
     configurations = {item.get("id"): item for item in matrix.get("configurations", [])}
-    baseline_id = matrix.get("baseline_config")
-    candidate_template_id = config["candidate_template_id"]
-    if baseline_id not in configurations or candidate_template_id not in configurations:
-        raise ValueError("Template matrix must contain its baseline and candidate template configurations.")
+    baseline_id = config.get("baseline_id", matrix.get("baseline_config"))
+    if baseline_id not in configurations:
+        raise ValueError("Template matrix must contain its configured baseline configuration.")
     baseline_template = configurations[baseline_id]
-    candidate_template = configurations[candidate_template_id]
+    profiles = normalize_profiles(config)
     common_pack_fields = {
         "server_root": ".",
         "start_command": ["bash", "start.sh"],
         "ready_regex": r"Done \(",
         "startup_timeout_seconds": int(config["server_startup_timeout_seconds"]),
     }
-    matrix["configurations"] = [
-        {
-            "id": baseline_id,
-            "description": f"Fabric {config['minecraft_version']} baseline built from pinned official metadata.",
-            "domains": baseline_template["domains"],
-            "server_pack": {
-                **common_pack_fields,
-                "source_path": "baseline",
-                "sha256": pack_hashes["baseline"],
-            },
+    runtime_configs = [{
+        "id": baseline_id,
+        "description": f"Fabric {config['minecraft_version']} baseline with shared dependencies only.",
+        "domains": baseline_template["domains"],
+        "server_pack": {
+            **common_pack_fields,
+            "source_path": "baseline",
+            "sha256": pack_hashes["baseline"],
         },
-        {
-            "id": config["candidate_id"],
-            "description": f"Same Fabric server and world with pinned {config['mod']['name']} candidate only.",
+    }]
+    for profile in profiles:
+        template_id = profile.get("template_id", config.get("candidate_template_id"))
+        if template_id not in configurations:
+            raise ValueError(
+                f"Template matrix must contain candidate template {template_id!r} "
+                f"for profile {profile['id']}."
+            )
+        candidate_template = configurations[template_id]
+        runtime_configs.append({
+            "id": profile["id"],
+            "description": profile.get("description", f"Matched Fabric server profile {profile['id']}."),
             "domains": candidate_template["domains"],
             "server_pack": {
                 **common_pack_fields,
-                "source_path": "candidate-lithium",
-                "sha256": pack_hashes["candidate-lithium"],
+                "source_path": profile["id"],
+                "sha256": pack_hashes[profile["id"]],
             },
-        },
-    ]
+        })
+    matrix["baseline_config"] = baseline_id
+    matrix["configurations"] = runtime_configs
     return matrix
 
 
@@ -333,11 +444,35 @@ def build(args):
         shutil.rmtree(output_dir)
     output_dir.mkdir(parents=True)
 
+    profiles = normalize_profiles(config)
+    common_specs = config.get("common_mods", [])
+    if not isinstance(common_specs, list):
+        raise ValueError("common_mods must be an array.")
     fabric_info = verify_fabric_versions(config)
-    mod_cfg = config["mod"]
-    version_url = f"{MODRINTH_API}/version/{urllib.parse.quote(mod_cfg['version_id'], safe='')}"
-    mod_version = fetch_json(version_url)
-    mod_file = select_modrinth_file(mod_version, mod_cfg, config["minecraft_version"])
+    download_dir = output_dir / "downloads"
+    resolved_cache = {}
+    common_mod_files = []
+
+    def resolve_cached(mod_cfg):
+        key = (
+            str(mod_cfg.get("source", "modrinth")).lower(),
+            str(mod_cfg.get("version_id") or mod_cfg.get("file_id")),
+        )
+        if key not in resolved_cache:
+            resolved_cache[key] = resolve_mod_file(
+                mod_cfg, config["minecraft_version"], download_dir
+            )
+        return resolved_cache[key]
+
+    for mod_cfg in common_specs:
+        common_mod_files.append(resolve_cached(mod_cfg))
+
+    resolved_profiles = []
+    for profile in profiles:
+        resolved_profiles.append({
+            "profile": profile,
+            "mods": [resolve_cached(mod_cfg) for mod_cfg in profile["mods"]],
+        })
 
     launcher_url = (
         f"{FABRIC_META}/v2/versions/loader/"
@@ -352,17 +487,14 @@ def build(args):
         base / "fabric-server-launcher.jar",
         allowed_hosts={"meta.fabricmc.net", "maven.fabricmc.net"},
     )
-    mod_download = output_dir / "downloads" / mod_file["filename"]
-    download_file(
-        mod_file["url"],
-        mod_download,
-        expected_hash=mod_file["sha512"],
-        algorithm="sha512",
-        allowed_hosts={"cdn.modrinth.com"},
-    )
 
     (base / "mods").mkdir()
-    (base / "eula.txt").write_text("# Accepted by an explicitly approved workflow dispatch.\neula=true\n", encoding="utf-8")
+    for mod_file in common_mod_files:
+        shutil.copy2(mod_file["path"], base / "mods" / mod_file["filename"])
+    (base / "eula.txt").write_text(
+        "# Parent/legal-guardian approval was checked by the workflow gate.\neula=true\n",
+        encoding="utf-8",
+    )
     write_start_script(base, int(config["java_heap_gb"]))
     world_seed = str(args.world_seed)
     write_server_properties(base, config, world_seed)
@@ -386,39 +518,61 @@ def build(args):
     world = base / "world"
     if not world.is_dir():
         raise RuntimeError("Fabric server reached readiness but did not create the expected world directory.")
-    # Bootstrap logs are not part of either measured configuration.
     shutil.rmtree(base / "logs", ignore_errors=True)
     shutil.rmtree(base / "crash-reports", ignore_errors=True)
-    write_pack_manifest(base, common_pack_manifest, [])
+    common_mod_manifest = [
+        {
+            "name": mod["display_name"],
+            "source": mod["source"],
+            "project_id": mod.get("project_id"),
+            "version_id": mod["version_id"],
+            "version_number": mod["version_number"],
+            "filename": mod["filename"],
+            "sha512": mod["sha512"],
+            "url": mod["url"],
+        }
+        for mod in common_mod_files
+    ]
+    write_pack_manifest(base, common_pack_manifest, common_mod_manifest)
 
-    candidate = output_dir / "candidate-lithium"
-    shutil.copytree(base, candidate)
-    (candidate / "mods").mkdir(exist_ok=True)
-    shutil.copy2(mod_download, candidate / "mods" / mod_file["filename"])
-    shutil.rmtree(output_dir / "downloads", ignore_errors=True)
-    write_pack_manifest(candidate, common_pack_manifest, [{
-        "name": mod_cfg["name"],
-        "project_id": mod_file["project_id"],
-        "version_id": mod_file["version_id"],
-        "version_number": mod_file["version_number"],
-        "filename": mod_file["filename"],
-        "sha512": mod_file["sha512"],
-        "source": "Modrinth",
-        "url": f"https://modrinth.com/mod/{mod_cfg['slug']}/version/{mod_file['version_id']}",
-    }])
+    pack_hashes = {"baseline": sha256_directory(base)}
+    profile_manifest = {}
+    for resolved in resolved_profiles:
+        profile = resolved["profile"]
+        candidate = output_dir / profile["id"]
+        shutil.copytree(base, candidate)
+        manifest_mods = list(common_mod_manifest)
+        for mod in resolved["mods"]:
+            shutil.copy2(mod["path"], candidate / "mods" / mod["filename"])
+            manifest_mods.append({
+                "name": mod["display_name"],
+                "source": mod["source"],
+                "project_id": mod.get("project_id"),
+                "version_id": mod["version_id"],
+                "version_number": mod["version_number"],
+                "filename": mod["filename"],
+                "sha512": mod["sha512"],
+                "url": mod["url"],
+            })
+        write_pack_manifest(candidate, common_pack_manifest, manifest_mods)
+        pack_hashes[profile["id"]] = sha256_directory(candidate)
+        profile_manifest[profile["id"]] = {
+            "description": profile.get("description", ""),
+            "mods": manifest_mods,
+            "path": f"{profile['id']}/ (runner-local only)",
+            "tree_sha256": pack_hashes[profile["id"]],
+        }
 
-    pack_hashes = {
-        "baseline": sha256_directory(base),
-        "candidate-lithium": sha256_directory(candidate),
-    }
+    shutil.rmtree(download_dir, ignore_errors=True)
     matrix = make_runtime_matrix(template, output_dir, config, pack_hashes)
     matrix_path = output_dir / "server-matrix.json"
     matrix_path.write_text(json.dumps(matrix, indent=2) + "\n", encoding="utf-8")
 
     world_hash = sha256_directory(world)
     build_manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "source_revision": args.source_revision,
+        "campaign_id": config.get("campaign_id", "custom"),
         "minecraft_version": config["minecraft_version"],
         "java_version": str(config["java_version"]),
         "fabric": fabric_info,
@@ -429,30 +583,33 @@ def build(args):
         },
         "world_seed": world_seed,
         "world_sha256": world_hash,
-        "candidate_mod": {
-            key: mod_file[key]
-            for key in ("project_id", "version_id", "version_number", "filename", "sha512", "size", "published_at")
-        },
+        "common_mods": common_mod_manifest,
+        "profiles": profile_manifest,
         "packs": {
             "baseline": {"path": "baseline/ (runner-local only)", "tree_sha256": pack_hashes["baseline"]},
-            "candidate_lithium": {"path": "candidate-lithium/ (runner-local only)", "tree_sha256": pack_hashes["candidate-lithium"]},
+            **{
+                profile["id"]: {
+                    "path": f"{profile['id']}/ (runner-local only)",
+                    "tree_sha256": pack_hashes[profile["id"]],
+                }
+                for profile in profiles
+            },
         },
         "artifact_policy": "Server files and modded packs remain on the ephemeral runner; they are not uploaded.",
-        "eula_gate": "Parent/legal-guardian approval was explicitly confirmed at workflow dispatch.",
+        "eula_gate": "Parent/legal-guardian standing approval variable was checked by the workflow gate.",
     }
     (output_dir / "build-manifest.json").write_text(
         json.dumps(build_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(json.dumps({
+        "campaign_id": build_manifest["campaign_id"],
         "minecraft_version": config["minecraft_version"],
         "fabric_loader_version": config["fabric_loader_version"],
         "fabric_installer_version": config["fabric_installer_version"],
-        "candidate_mod": mod_file["version_number"],
         "world_sha256": world_hash,
         "pack_hashes": pack_hashes,
         "matrix": str(matrix_path),
     }, indent=2))
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
