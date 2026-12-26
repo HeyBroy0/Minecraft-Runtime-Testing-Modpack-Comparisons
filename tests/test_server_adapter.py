@@ -21,7 +21,7 @@ class ServerAdapterTests(unittest.TestCase):
                 "import sys\n"
                 "print('READY', flush=True)\n"
                 "for line in sys.stdin:\n"
-                "    if line.strip() == 'bench': print('MSPT: 2.5', flush=True)\n"
+                "    if line.strip() == 'bench': print('Sprint completed with 400 ticks per second, or 2.50 ms per tick', flush=True)\n"
                 "    if line.strip() == 'stop': break\n",
                 encoding="utf-8"
             )
@@ -47,7 +47,17 @@ class ServerAdapterTests(unittest.TestCase):
                     "setup_wait_seconds": 0,
                     "benchmark_command": "bench",
                     "measurement_timeout_seconds": 10,
-                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"}
+                    "metric_patterns": {
+                        "ticks_per_second": r"Sprint completed with (?P<value>[0-9.]+) ticks per second",
+                        "server_reported_mspt_rounded": r"or (?P<value>[0-9.]+) ms per tick"
+                    },
+                    "derived_metrics": {
+                        "average_mspt": {
+                            "operation": "reciprocal_scale",
+                            "source_metric": "ticks_per_second",
+                            "scale": 1000.0
+                        }
+                    }
                 }]
             }
             matrix_path = root / "matrix.json"
@@ -69,7 +79,12 @@ class ServerAdapterTests(unittest.TestCase):
                 finally:
                     os.chdir(previous)
             result = json.loads((output / "r0001.json").read_text(encoding="utf-8"))
-            self.assertEqual(result["metrics"]["mspt"], 2.5)
+            self.assertEqual(result["metrics"]["average_mspt"], 2.5)
+            self.assertEqual(result["metrics"]["server_reported_mspt_rounded"], 2.5)
+            self.assertGreaterEqual(result["metrics"]["server_startup_seconds"], 0)
+            self.assertGreaterEqual(result["metrics"]["benchmark_measurement_seconds"], 0)
+            self.assertGreaterEqual(result["metrics"]["server_process_cpu_seconds"], 0)
+            self.assertGreater(result["metrics"]["server_process_peak_rss_bytes"], 0)
             self.assertTrue(result["valid"])
             self.assertTrue((output / "r0001.server.log").is_file())
 
