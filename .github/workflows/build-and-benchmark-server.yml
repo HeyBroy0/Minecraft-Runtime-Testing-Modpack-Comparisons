@@ -5,6 +5,9 @@ on:
     branches:
       - benchmark/gluon-lithium
       - benchmark/gluon-suite
+    paths:
+      - benchmarks/dispatch-lithium-vs-gluon.md
+      - benchmarks/dispatch-server-suite-vs-gluon.md
   workflow_dispatch:
     inputs:
       campaign:
@@ -41,7 +44,7 @@ permissions:
 
 concurrency:
   group: mcrt-build-benchmark-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-and-benchmark:
