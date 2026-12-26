@@ -97,8 +97,16 @@ def validate(data):
             ):
                 errors.append(f"{scenario_id}: baseline_config '{baseline}' is not enabled for domain '{domain}'")
 
-        if not isinstance(scenario.get("benchmark_command"), str) or not scenario["benchmark_command"].strip():
-            errors.append(f"{scenario_id}: benchmark_command is required")
+        single_command = scenario.get("benchmark_command")
+        multiple_commands = scenario.get("benchmark_commands")
+        valid_single = isinstance(single_command, str) and bool(single_command.strip())
+        valid_multiple = (
+            isinstance(multiple_commands, list)
+            and bool(multiple_commands)
+            and all(isinstance(command, str) and command.strip() for command in multiple_commands)
+        )
+        if not valid_single and not valid_multiple:
+            errors.append(f"{scenario_id}: benchmark_command or non-empty benchmark_commands is required")
         setup_commands = scenario.get("setup_commands", [])
         if not isinstance(setup_commands, list) or any(not isinstance(command, str) or not command.strip() for command in setup_commands):
             errors.append(f"{scenario_id}: setup_commands must be an array of non-empty strings")
