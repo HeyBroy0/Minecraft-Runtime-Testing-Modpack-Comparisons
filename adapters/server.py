@@ -175,6 +175,7 @@ def main():
     )
     reader = threading.Thread(target=output_reader, args=(process.stdout, lines, log_path), daemon=True)
     reader.start()
+    result = None
     try:
         wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
         startup_seconds = time.monotonic() - started
