@@ -128,6 +128,8 @@ def analyze(results, baseline):
                 metrics[name] = {
                     "n": len(values),
                     "median": statistics.median(values),
+                    "mean": statistics.fmean(values),
+                    "sample_stddev": statistics.stdev(values) if len(values) > 1 else None,
                     "mad": median_absolute_deviation(values),
                     "min": min(values),
                     "max": max(values),
@@ -157,7 +159,8 @@ def analyze(results, baseline):
         for metric in metric_names:
             deltas = []
             percentages = []
-            for configs in by_block.values():
+            block_observations = []
+            for block, configs in sorted(by_block.items(), key=lambda item: str(item[0])):
                 candidate_rows = configs.get(config, [])
                 baseline_rows = configs.get(baseline, [])
                 if not candidate_rows or not baseline_rows:
@@ -170,18 +173,29 @@ def analyze(results, baseline):
                 control = numeric_metrics(baseline_rows[0]).get(metric)
                 if candidate is None or control is None:
                     continue
-                deltas.append(candidate - control)
-                if control != 0:
-                    percentages.append(100.0 * (candidate - control) / control)
+                difference = candidate - control
+                deltas.append(difference)
+                percent_change = 100.0 * difference / control if control != 0 else None
+                if percent_change is not None:
+                    percentages.append(percent_change)
+                block_observations.append({
+                    "block": block,
+                    "baseline": control,
+                    "candidate": candidate,
+                    "candidate_minus_baseline": difference,
+                    "percent_change_vs_baseline": percent_change,
+                })
             if deltas:
                 comparisons[metric] = {
                     "paired_blocks": len(deltas),
                     "median_candidate_minus_baseline": statistics.median(deltas),
+                    "mean_candidate_minus_baseline": statistics.fmean(deltas),
+                    "sample_stddev_difference": statistics.stdev(deltas) if len(deltas) > 1 else None,
                     "median_absolute_deviation": median_absolute_deviation(deltas),
                     "percentage_paired_blocks": len(percentages),
+                    "median_percent_change_vs_baseline": statistics.median(percentages) if percentages else None,
+                    "block_observations": block_observations,
                 }
-                if percentages:
-                    comparisons[metric]["median_percent_change_vs_baseline"] = statistics.median(percentages)
         paired[config] = comparisons
 
     report["paired_differences"] = paired
