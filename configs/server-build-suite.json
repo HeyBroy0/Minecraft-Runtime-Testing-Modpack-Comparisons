@@ -84,6 +84,19 @@
           "version_number": "1.1.3+26.3",
           "provided_dependency_ids": [
             "P7dR8mSH",
+            "wlxCP3za",
+            "4qmvXRB9",
+            "tsgt79sG"
+          ]
+        },
+        {
+          "name": "ZConfig (Fast Noise library dependency)",
+          "slug": "zconfig",
+          "project_id": "4qmvXRB9",
+          "version_id": "tsgt79sG",
+          "version_number": "1.0.0+26.x",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
             "wlxCP3za"
           ]
         },
