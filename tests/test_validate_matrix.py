@@ -6,7 +6,7 @@ class MatrixValidationTests(unittest.TestCase):
         matrix = {
             "baseline_config": "baseline",
             "configurations": [{"id": "baseline", "server_pack": {
-                "url": "https://example.invalid/server.zip", "sha256": "a" * 64,
+                "url": "https://downloads.example.org/server.zip", "sha256": "a" * 64,
                 "start_command": ["bash", "start.sh"]}}],
             "scenarios": [{"id": "ticks", "benchmark_command": "/tick sprint 100",
                 "metric_patterns": {"mspt": r"Average: (?P<value>[0-9.]+)"}}]
