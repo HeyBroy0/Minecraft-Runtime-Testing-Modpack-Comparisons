@@ -19,6 +19,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from adapters.pack_hash import sha256_directory
+
 
 def safe_extract(archive, destination):
     destination = destination.resolve()
@@ -45,10 +47,43 @@ def safe_extract(archive, destination):
         raise ValueError("Server pack must be a ZIP or tar archive.")
 
 
-def obtain_pack(pack, cache_root):
-    url, expected = pack.get("url"), pack.get("sha256")
-    if not url or not expected or not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
-        raise ValueError("Each configuration requires server_pack.url and a 64-character SHA-256.")
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def obtain_pack(pack, cache_root, matrix_path):
+    """Resolve and verify a runner-local directory or HTTPS archive."""
+    url, source_path = pack.get("url"), pack.get("source_path")
+    expected = pack.get("sha256")
+    if bool(url) == bool(source_path):
+        raise ValueError("Each server pack requires exactly one of server_pack.url or server_pack.source_path.")
+    if not expected or not re.fullmatch(r"[0-9a-fA-F]{64}", str(expected)):
+        raise ValueError("Each configuration requires a 64-character server_pack.sha256.")
+
+    if source_path:
+        relative = Path(source_path)
+        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+            raise ValueError("server_pack.source_path must be a safe path relative to the matrix file.")
+        matrix_root = Path(matrix_path).resolve().parent
+        candidate = matrix_root
+        for part in relative.parts:
+            candidate = candidate / part
+            if candidate.is_symlink():
+                raise ValueError("server_pack.source_path may not traverse symlinks.")
+        source = candidate.resolve()
+        if source == matrix_root or matrix_root not in source.parents or not source.is_dir():
+            raise ValueError("server_pack.source_path must resolve to a directory beneath the matrix file.")
+        actual = sha256_directory(source)
+        if actual.lower() != expected.lower():
+            raise ValueError(f"Server-pack directory hash mismatch: expected {expected}, got {actual}")
+        return source, "directory"
+
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("server_pack.url must be a non-empty HTTPS URL.")
     cache_root.mkdir(parents=True, exist_ok=True)
     archive = cache_root / f"{expected.lower()}.archive"
     if not archive.exists():
@@ -56,16 +91,16 @@ def obtain_pack(pack, cache_root):
         request = urllib.request.Request(url, headers={"User-Agent": "MCRT-benchmark-harness/1"})
         with urllib.request.urlopen(request, timeout=90) as response, temporary.open("wb") as out:
             shutil.copyfileobj(response, out)
-        actual = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        actual = sha256_file(temporary)
         if actual.lower() != expected.lower():
             temporary.unlink(missing_ok=True)
             raise ValueError(f"Server-pack checksum mismatch: expected {expected}, got {actual}")
         temporary.replace(archive)
-    actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+    actual = sha256_file(archive)
     if actual.lower() != expected.lower():
         archive.unlink(missing_ok=True)
         raise ValueError("Cached server pack failed SHA-256 verification.")
-    return archive
+    return archive, "archive"
 
 
 def wait_for_pattern(lines, pattern, timeout, process, label):
@@ -106,13 +141,16 @@ def main():
         raise ValueError(f"Unknown config/scenario: {config_id}/{scenario_id}")
     pack = config.get("server_pack") or {}
     cache = Path(".cache/server-packs")
-    archive = obtain_pack(pack, cache)
+    pack_source, pack_kind = obtain_pack(pack, cache, matrix_path)
 
-    # Extract afresh for every run so world mutations cannot leak between repetitions.
+    # Copy/extract afresh for every run so world mutations cannot leak between repetitions.
     work = Path(".work") / run_id
     if work.exists():
         shutil.rmtree(work)
-    safe_extract(archive, work)
+    if pack_kind == "directory":
+        shutil.copytree(pack_source, work, copy_function=shutil.copy2)
+    else:
+        safe_extract(pack_source, work)
     server_root = (work / pack.get("server_root", ".")).resolve()
     if server_root != work.resolve() and work.resolve() not in server_root.parents:
         raise ValueError("server_root must remain inside the extracted archive.")
@@ -192,6 +230,9 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
         reader.join(timeout=3)
+        for stream in (process.stdin, process.stdout):
+            if stream is not None:
+                stream.close()
         shutil.rmtree(work, ignore_errors=True)
 
 

@@ -6,7 +6,7 @@ The project is designed to compare related mod combinations on the **same physic
 
 ## Status
 
-**Scaffolding / protocol design.** This repository does not yet contain a Minecraft launcher adapter or verified benchmark integration. The scheduler creates reproducible run plans; actual measurements must be supplied by a validated adapter before results can be treated as benchmarks.
+**GitHub Actions harness and local Fabric pack builder implemented; first real campaign pending.** The repository includes a sequential runner, checksum-verified local pack support, a pinned Fabric/Lithium build recipe, randomized schedules, host metadata, paired analysis, and automated tests. The archive workflow's checked-in matrix remains a template. No real Minecraft benchmark has been completed. See [GitHub-only readiness](docs/github-only-readiness.md) before dispatching a campaign.
 
 ## Design goals
 
@@ -23,7 +23,7 @@ The project is designed to compare related mod combinations on the **same physic
 - `configs/`: configuration and scenario definitions.
 - `scripts/schedule.py`: deterministic randomized-block schedule generator.
 - `scripts/run-schedule.py`: sequential adapter runner; fails closed if no adapter is configured.
-- `.github/workflows/`: manual self-hosted benchmark entry point and lightweight validation.
+- `.github/workflows/`: manual archive-based benchmark, automated Fabric pack build-and-benchmark, and validation.
 - `results/`: generated locally or uploaded as workflow artifacts; do not commit raw run output by default.
 
 ## Quick start: generate a schedule
@@ -104,6 +104,24 @@ Compare mods within a domain first. Test cross-domain combinations only when the
 ## Safety and runner trust
 
 The self-hosted runner should only execute trusted branches and manually approved benchmark jobs. Do not run arbitrary pull-request code on a personal machine. Keep the runner dedicated while a benchmark is active and avoid concurrent jobs on the same host.
+
+## GitHub-only readiness
+
+The workflow and its Python harness are validated with automated tests and a synthetic console server. A real benchmark requires trusted baseline/candidate server archives and checksums; the default matrix is intentionally a template. See [the GitHub-only readiness guide](docs/github-only-readiness.md) for the remaining setup and prebuilt-tool evaluation.
+
+## Automated Fabric build-and-benchmark
+
+The recommended first campaign is the manual workflow `.github/workflows/build-and-benchmark-server.yml`. It downloads the pinned official Fabric server launcher and pinned Lithium release, creates one baseline server, boots it once to generate a seeded world, then clones that exact server/world into the candidate and adds only Lithium. Both configurations are then run sequentially through the existing randomized-block scheduler on the same GitHub-hosted runner.
+
+The build pins Minecraft 26.3, Fabric Loader 0.20.1, Fabric Installer 2.0.1, and Lithium 0.26.6 for Fabric. The builder verifies Fabric metadata, checks Lithium's declared server compatibility, and verifies the mod JAR against Modrinth's SHA-512.
+
+**Parent/legal-guardian approval is required.** Before any benchmark, a parent or legal guardian must review the [Minecraft EULA](https://www.minecraft.net/en-us/eula) and authorize acceptance on the minor's behalf. The guardian sets the repository Actions variable `MCRT_GUARDIAN_EULA_APPROVED` to the exact value `true` once. The workflow checks this standing approval before checkout or downloads; it is not asked on every run. The guardian can revoke it by deleting the variable or changing it to `false`.
+
+**One-page instructions:** [Parent / Guardian Approval](docs/parent-guardian-approval.md). It includes the review checklist, exact GitHub Settings steps, how to run the workflow after merge, and how to revoke approval.
+
+The server packs remain as local directories on the temporary runner. The workflow does not upload or publish Minecraft server files or modded server packs; only run results, logs, schedule, and build metadata/checksums are uploaded. The initial `tick-sprint` scenario is a smoke test, not a substitute for entity, villager, hopper/redstone, chunk, or networking workloads.
+
+After PR #1 is merged into the default branch, open **Actions → Build and benchmark Fabric server packs**, then select the scenario, repetitions, schedule seed, and world seed. GitHub only exposes the manual workflow-dispatch control when the workflow file is on the default branch. Start with the default three randomized blocks and inspect the uploaded logs and raw observations before making performance claims.
 
 ## Dedicated-server workflow (GitHub-hosted)
 

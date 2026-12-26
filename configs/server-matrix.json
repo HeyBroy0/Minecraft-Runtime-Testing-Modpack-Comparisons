@@ -13,7 +13,7 @@
       "benchmark_command": "/tick sprint 10000",
       "measurement_timeout_seconds": 1800,
       "metric_patterns": {
-        "average_mspt": "Average time: (?P<value>[0-9.]+) ms per tick"
+        "average_mspt": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
       }
     }
   ],

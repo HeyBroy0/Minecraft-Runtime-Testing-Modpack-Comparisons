@@ -1,0 +1,98 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from adapters.pack_hash import sha256_directory
+from scripts.build_server_packs import make_runtime_matrix, select_modrinth_file
+
+
+class BuildServerPacksTests(unittest.TestCase):
+    def modrinth_version(self):
+        return {
+            "id": "W9og9eYF",
+            "project_id": "gvQqBUqZ",
+            "version_number": "mc26.3-0.26.6-fabric",
+            "version_type": "release",
+            "game_versions": ["26.3"],
+            "loaders": ["fabric"],
+            "environment": "client_and_server",
+            "dependencies": [],
+            "files": [{
+                "primary": True,
+                "filename": "lithium.jar",
+                "url": "https://cdn.modrinth.com/data/example/versions/example/lithium.jar",
+                "hashes": {"sha512": "a" * 128},
+                "size": 123,
+            }],
+        }
+
+    def expected_mod(self):
+        return {
+            "name": "Lithium",
+            "slug": "lithium",
+            "project_id": "gvQqBUqZ",
+            "version_id": "W9og9eYF",
+            "version_number": "mc26.3-0.26.6-fabric",
+        }
+
+    def test_selects_exact_compatible_server_mod_version(self):
+        selected = select_modrinth_file(self.modrinth_version(), self.expected_mod(), "26.3")
+        self.assertEqual(selected["version_id"], "W9og9eYF")
+        self.assertEqual(selected["sha512"], "a" * 128)
+
+    def test_rejects_incompatible_or_non_server_mods(self):
+        version = self.modrinth_version()
+        version["game_versions"] = ["26.2"]
+        with self.assertRaisesRegex(ValueError, "does not declare Minecraft"):
+            select_modrinth_file(version, self.expected_mod(), "26.3")
+
+        version = self.modrinth_version()
+        version["environment"] = "client_only"
+        with self.assertRaisesRegex(ValueError, "dedicated/server-side"):
+            select_modrinth_file(version, self.expected_mod(), "26.3")
+
+    def test_rejects_required_dependency_without_a_lock_entry(self):
+        version = self.modrinth_version()
+        version["dependencies"] = [{"dependency_type": "required", "project_id": "missing"}]
+        with self.assertRaisesRegex(ValueError, "required dependencies"):
+            select_modrinth_file(version, self.expected_mod(), "26.3")
+
+    def test_directory_hash_is_stable_and_changes_with_file_content(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "pack"
+            root.mkdir()
+            (root / "b.txt").write_text("two", encoding="utf-8")
+            (root / "a.txt").write_text("one", encoding="utf-8")
+            first = sha256_directory(root)
+            self.assertEqual(first, sha256_directory(root))
+            (root / "a.txt").write_text("changed", encoding="utf-8")
+            self.assertNotEqual(first, sha256_directory(root))
+
+    def test_runtime_matrix_uses_runner_local_packs_and_shared_scenario(self):
+        template = {
+            "baseline_config": "baseline",
+            "configurations": [
+                {"id": "baseline", "domains": ["server-tick"]},
+                {"id": "candidate-example", "domains": ["server-tick"]},
+            ],
+            "scenarios": [{"id": "tick-sprint", "domain": "server-tick"}],
+        }
+        config = {
+            "minecraft_version": "26.3",
+            "candidate_template_id": "candidate-example",
+            "candidate_id": "candidate-lithium",
+            "server_startup_timeout_seconds": 900,
+            "mod": {"name": "Lithium"},
+        }
+        built = make_runtime_matrix(template, Path("/tmp"), config, {
+            "baseline": "a" * 64,
+            "candidate-lithium": "b" * 64,
+        })
+        self.assertEqual([item["id"] for item in built["configurations"]], ["baseline", "candidate-lithium"])
+        self.assertEqual(built["scenarios"], template["scenarios"])
+        self.assertEqual(built["configurations"][1]["server_pack"]["source_path"], "candidate-lithium")
+        self.assertNotIn("url", built["configurations"][0]["server_pack"])
+
+
+if __name__ == "__main__":
+    unittest.main()

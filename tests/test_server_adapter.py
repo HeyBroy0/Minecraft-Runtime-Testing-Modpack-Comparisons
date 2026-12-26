@@ -73,6 +73,76 @@ class ServerAdapterTests(unittest.TestCase):
             self.assertTrue(result["valid"])
             self.assertTrue((output / "r0001.server.log").is_file())
 
+
+    def test_end_to_end_with_local_pack_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack_dir = root / "pack"
+            pack_dir.mkdir()
+            fake_server = pack_dir / "fake_server.py"
+            fake_server.write_text(
+                "import sys\n"
+                "print('READY', flush=True)\n"
+                "for line in sys.stdin:\n"
+                "    if line.strip() == 'bench': print('MSPT: 3.5', flush=True)\n"
+                "    if line.strip() == 'stop': break\n",
+                encoding="utf-8"
+            )
+            digest = server.sha256_directory(pack_dir)
+            matrix = {
+                "configurations": [{
+                    "id": "baseline",
+                    "server_pack": {
+                        "source_path": "pack",
+                        "sha256": digest,
+                        "server_root": ".",
+                        "start_command": ["python", "fake_server.py"],
+                        "ready_regex": "READY",
+                        "startup_timeout_seconds": 10
+                    }
+                }],
+                "scenarios": [{
+                    "id": "smoke",
+                    "setup_commands": [],
+                    "setup_wait_seconds": 0,
+                    "benchmark_command": "bench",
+                    "measurement_timeout_seconds": 10,
+                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"}
+                }]
+            }
+            matrix_path = root / "matrix.json"
+            matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+            output = root / "results"
+            output.mkdir()
+            environment = {
+                "MCRT_RUN_ID": "r0002",
+                "MCRT_CONFIG_ID": "baseline",
+                "MCRT_SCENARIO_ID": "smoke",
+                "MCRT_OUTPUT_DIR": str(output),
+                "MCRT_MATRIX": str(matrix_path)
+            }
+            with patch.dict(os.environ, environment, clear=False):
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    server.main()
+                finally:
+                    os.chdir(previous)
+            result = json.loads((output / "r0002.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["metrics"]["mspt"], 3.5)
+            self.assertEqual(result["server_pack_sha256"], digest)
+
+    def test_local_pack_path_must_stay_inside_matrix_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            matrix_path = root / "matrix.json"
+            with self.assertRaisesRegex(ValueError, "safe path"):
+                server.obtain_pack(
+                    {"source_path": "../outside", "sha256": "a" * 64},
+                    root / "cache",
+                    matrix_path,
+                )
+
     def test_rejects_archive_path_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
