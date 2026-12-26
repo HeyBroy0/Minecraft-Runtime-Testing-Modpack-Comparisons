@@ -469,9 +469,18 @@ def build(args):
 
     resolved_profiles = []
     for profile in profiles:
+        resolved_mods = []
+        for mod_cfg in profile["mods"]:
+            try:
+                resolved_mods.append(resolve_cached(mod_cfg))
+            except Exception as exc:
+                raise ValueError(
+                    f"Failed to resolve {mod_cfg.get('name', 'unnamed mod')} "
+                    f"in profile {profile['id']}: {exc}"
+                ) from exc
         resolved_profiles.append({
             "profile": profile,
-            "mods": [resolve_cached(mod_cfg) for mod_cfg in profile["mods"]],
+            "mods": resolved_mods,
         })
 
     launcher_url = (
