@@ -23,6 +23,9 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(paired["paired_blocks"], 2)
         self.assertEqual(paired["median_candidate_minus_baseline"], -2.5)
         self.assertAlmostEqual(paired["median_percent_change_vs_baseline"], -11.8181818182)
+        self.assertEqual(len(paired["block_observations"]), 2)
+        self.assertEqual(paired["block_observations"][0]["candidate_minus_baseline"], -2)
+        self.assertIn("sample_stddev", report["configurations"]["baseline"]["metrics"]["mspt"])
 
     def test_invalid_runs_are_reported_but_excluded_from_statistics(self):
         rows = [
