@@ -1,8 +1,20 @@
 name: Build and benchmark Fabric server packs
 
 on:
+  push:
+    branches:
+      - benchmark/gluon-lithium
+      - benchmark/gluon-suite
   workflow_dispatch:
     inputs:
+      campaign:
+        description: Comparison set to build and benchmark
+        required: true
+        default: lithium-vs-gluon
+        type: choice
+        options:
+          - lithium-vs-gluon
+          - suite-vs-gluon
       scenario:
         description: Scenario ID from configs/server-matrix.json
         required: true
@@ -36,10 +48,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      MCRT_SCENARIO: ${{ inputs.scenario }}
-      MCRT_REPETITIONS: ${{ inputs.repetitions }}
-      MCRT_SEED: ${{ inputs.seed }}
-      MCRT_WORLD_SEED: ${{ inputs.world_seed }}
+      MCRT_CAMPAIGN: ${{ inputs.campaign || (github.ref_name == 'benchmark/gluon-suite' && 'suite-vs-gluon' || 'lithium-vs-gluon') }}
+      MCRT_SCENARIO: ${{ inputs.scenario || 'tick-sprint' }}
+      MCRT_REPETITIONS: ${{ inputs.repetitions || 3 }}
+      MCRT_SEED: ${{ inputs.seed || (github.ref_name == 'benchmark/gluon-suite' && 20261227 || 20261226) }}
+      MCRT_WORLD_SEED: ${{ inputs.world_seed || (github.ref_name == 'benchmark/gluon-suite' && '20261227' || '20261226') }}
+      MCRT_BUILD_CONFIG: ${{ (inputs.campaign || (github.ref_name == 'benchmark/gluon-suite' && 'suite-vs-gluon' || 'lithium-vs-gluon')) == 'suite-vs-gluon' && 'configs/server-build-suite.json' || 'configs/server-build-gluon.json' }}
+      MCRT_TEMPLATE_MATRIX: ${{ (inputs.campaign || (github.ref_name == 'benchmark/gluon-suite' && 'suite-vs-gluon' || 'lithium-vs-gluon')) == 'suite-vs-gluon' && 'configs/server-matrix-suite.json' || 'configs/server-matrix.json' }}
       MCRT_MATRIX: build/server-packs/server-matrix.json
     steps:
       - name: Require standing parent or legal-guardian EULA approval
@@ -74,8 +89,8 @@ jobs:
       - name: Build matched local Fabric packs
         run: |
           python scripts/build_server_packs.py \
-            --config configs/server-build.json \
-            --template-matrix configs/server-matrix.json \
+            --config "$MCRT_BUILD_CONFIG" \
+            --template-matrix "$MCRT_TEMPLATE_MATRIX" \
             --output-dir build/server-packs \
             --world-seed "$MCRT_WORLD_SEED" \
             --source-revision "$GITHUB_SHA" \
@@ -111,11 +126,15 @@ jobs:
               --output results/analysis.json
           fi
 
+      - name: Render precision-preserving Markdown report
+        if: always() && hashFiles('results/analysis.json') != ''
+        run: python scripts/report.py --analysis results/analysis.json --output results/analysis.md
+
       - name: Upload measurements and non-distributable build metadata only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mcrt-fabric-26.3-${{ inputs.scenario }}-${{ github.run_id }}
+          name: mcrt-fabric-26.3-${{ env.MCRT_CAMPAIGN }}-${{ github.run_id }}
           path: |
             results/
             schedule.json
