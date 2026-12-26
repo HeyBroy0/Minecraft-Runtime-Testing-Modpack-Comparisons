@@ -15,18 +15,13 @@ on:
       repetitions:
         description: Randomized blocks (one run per configuration per block)
         required: true
-        default: "5"
-        type: string
+        default: 5
+        type: number
       seed:
         description: Reproducible randomization seed
         required: true
-        default: "20261226"
-        type: string
-      java_version:
-        description: Java version required by the selected Minecraft version
-        required: true
-        default: "25"
-        type: string
+        default: 20261226
+        type: number
 
 permissions:
   contents: read
@@ -40,34 +35,61 @@ jobs:
   benchmark:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    env:
+      MCRT_MATRIX: ${{ inputs.matrix }}
+      MCRT_SCENARIO: ${{ inputs.scenario }}
+      MCRT_REPETITIONS: ${{ inputs.repetitions }}
+      MCRT_SEED: ${{ inputs.seed }}
     steps:
       - name: Check out benchmark harness
         uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ inputs.java_version }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Validate matrix and harness
+      - name: Validate matrix path, schema and harness
         run: |
-          python scripts/validate_matrix.py "${{ inputs.matrix }}"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path.cwd().resolve()
+          supplied = Path(os.environ["MCRT_MATRIX"])
+          resolved = supplied.resolve()
+          try:
+              relative = resolved.relative_to(root)
+          except ValueError:
+              raise SystemExit("Matrix must be inside the checked-out repository.")
+          if not relative.parts or relative.parts[0] != "configs" or resolved.suffix != ".json":
+              raise SystemExit("Matrix must be a JSON file under configs/.")
+          if not resolved.is_file():
+              raise SystemExit(f"Matrix does not exist: {relative}")
+          PY
+          python scripts/validate_matrix.py "$MCRT_MATRIX"
           python -m compileall -q scripts adapters
           python -m unittest discover -s tests -v
+
+      - name: Read Java version from validated matrix
+        id: java
+        run: |
+          version="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_MATRIX"], encoding="utf-8"))["java_version"])')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java.outputs.version }}
 
       - name: Generate randomized schedule
         run: |
           python scripts/schedule.py \
-            --matrix "${{ inputs.matrix }}" \
-            --scenario "${{ inputs.scenario }}" \
-            --repetitions "${{ inputs.repetitions }}" \
-            --seed "${{ inputs.seed }}" \
+            --matrix "$MCRT_MATRIX" \
+            --scenario "$MCRT_SCENARIO" \
+            --repetitions "$MCRT_REPETITIONS" \
+            --seed "$MCRT_SEED" \
             --output schedule.json
 
       - name: Execute all configurations sequentially on this runner
@@ -79,13 +101,13 @@ jobs:
             --adapter "python adapters/server.py" \
             --output-dir results/raw
 
-      - name: Analyze successful observations
+      - name: Analyze successful and failed observations
         if: always()
         env:
           MCRT_MATRIX: ${{ inputs.matrix }}
         run: |
           if compgen -G "results/raw/r*.json" > /dev/null; then
-            BASELINE="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_MATRIX"]))["baseline_config"])')"
+            BASELINE="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_MATRIX"], encoding="utf-8"))["baseline_config"])')"
             python scripts/analyze.py \
               --results results/raw \
               --baseline "$BASELINE" \

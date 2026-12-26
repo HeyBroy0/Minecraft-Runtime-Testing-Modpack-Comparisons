@@ -6,7 +6,7 @@ The project is designed to compare related mod combinations on the **same physic
 
 ## Status
 
-**Scaffolding / protocol design.** This repository does not yet contain a Minecraft launcher adapter or verified benchmark integration. The scheduler creates reproducible run plans; actual measurements must be supplied by a validated adapter before results can be treated as benchmarks.
+**GitHub Actions harness implemented; first real campaign pending.** The repository includes a sequential dedicated-server workflow, archive-based Fabric server adapter, randomized schedules, host metadata, paired analysis, and automated tests. The checked-in server matrix still contains placeholder archives, so no real Minecraft benchmark has been completed. See [GitHub-only readiness](docs/github-only-readiness.md) before dispatching a campaign.
 
 ## Design goals
 
@@ -104,6 +104,10 @@ Compare mods within a domain first. Test cross-domain combinations only when the
 ## Safety and runner trust
 
 The self-hosted runner should only execute trusted branches and manually approved benchmark jobs. Do not run arbitrary pull-request code on a personal machine. Keep the runner dedicated while a benchmark is active and avoid concurrent jobs on the same host.
+
+## GitHub-only readiness
+
+The workflow and its Python harness are validated with automated tests and a synthetic console server. A real benchmark requires trusted baseline/candidate server archives and checksums; the default matrix is intentionally a template. See [the GitHub-only readiness guide](docs/github-only-readiness.md) for the remaining setup and prebuilt-tool evaluation.
 
 ## Dedicated-server workflow (GitHub-hosted)
 

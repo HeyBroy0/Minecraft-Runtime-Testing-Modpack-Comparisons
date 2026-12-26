@@ -2,63 +2,181 @@
 """Validate the declarative server benchmark matrix before allocating benchmark time."""
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+
+def is_number(value, *, allow_zero=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return False
+    return value >= 0 if allow_zero else value > 0
+
+
 def validate(data):
     errors = []
+    if not isinstance(data, dict):
+        return ["matrix root must be a JSON object"]
+
+    java_version = data.get("java_version")
+    if not re.fullmatch(r"\d+", str(java_version or "")):
+        errors.append("java_version must be a numeric Java major version")
+
     configs, scenarios = data.get("configurations"), data.get("scenarios")
     if not isinstance(configs, list) or not configs:
-        errors.append("configurations must be a non-empty array"); configs = []
+        errors.append("configurations must be a non-empty array")
+        configs = []
     if not isinstance(scenarios, list) or not scenarios:
-        errors.append("scenarios must be a non-empty array"); scenarios = []
-    config_ids = [x.get("id") for x in configs if isinstance(x, dict)]
-    scenario_ids = [x.get("id") for x in scenarios if isinstance(x, dict)]
-    if len(config_ids) != len(set(config_ids)): errors.append("configuration IDs must be unique")
-    if len(scenario_ids) != len(set(scenario_ids)): errors.append("scenario IDs must be unique")
-    if data.get("baseline_config") not in config_ids: errors.append("baseline_config must name one configured configuration")
+        errors.append("scenarios must be a non-empty array")
+        scenarios = []
+
+    config_ids = []
+    scenario_ids = []
     for config in configs:
-        if not isinstance(config, dict): continue
-        pack = config.get("server_pack") or {}
-        if not pack.get("url"): errors.append(f"{config.get('id')}: server_pack.url is required")
-        if not re.fullmatch(r"[0-9a-fA-F]{64}", str(pack.get("sha256", ""))):
-            errors.append(f"{config.get('id')}: server_pack.sha256 must be 64 hexadecimal characters")
-        parsed = urlparse(str(pack.get("url", "")))
-        if parsed.scheme != "https" or not parsed.netloc:
-            errors.append(f"{config.get('id')}: server_pack.url must be an HTTPS URL")
-        if not isinstance(pack.get("start_command"), list) or not pack.get("start_command"):
-            errors.append(f"{config.get('id')}: server_pack.start_command must be a non-empty array")
+        if not isinstance(config, dict):
+            errors.append("each configuration must be an object")
+            continue
+        config_id = config.get("id")
+        if not isinstance(config_id, str) or not config_id.strip():
+            errors.append("every configuration requires a non-empty string id")
+        else:
+            config_ids.append(config_id)
+        domains = config.get("domains")
+        if (
+            not isinstance(domains, list)
+            or not domains
+            or any(not isinstance(domain, str) or not domain.strip() for domain in domains)
+        ):
+            errors.append(f"{config_id or '<unknown>'}: domains must be a non-empty string array")
+        elif len(domains) != len(set(domains)):
+            errors.append(f"{config_id}: domains must not contain duplicates")
 
     for scenario in scenarios:
-        if not isinstance(scenario, dict): continue
-        if not scenario.get("benchmark_command"): errors.append(f"{scenario.get('id')}: benchmark_command is required")
+        if not isinstance(scenario, dict):
+            errors.append("each scenario must be an object")
+            continue
+        scenario_id = scenario.get("id")
+        if not isinstance(scenario_id, str) or not scenario_id.strip():
+            errors.append("every scenario requires a non-empty string id")
+        else:
+            scenario_ids.append(scenario_id)
+        domain = scenario.get("domain")
+        if not isinstance(domain, str) or not domain.strip():
+            errors.append(f"{scenario_id or '<unknown>'}: domain is required")
+
+    if len(config_ids) != len(set(config_ids)):
+        errors.append("configuration IDs must be unique")
+    if len(scenario_ids) != len(set(scenario_ids)):
+        errors.append("scenario IDs must be unique")
+
+    baseline = data.get("baseline_config")
+    if baseline not in config_ids:
+        errors.append("baseline_config must name one configured configuration")
+
+    config_by_id = {
+        item.get("id"): item for item in configs
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    for scenario in scenarios:
+        if not isinstance(scenario, dict):
+            continue
+        scenario_id = scenario.get("id") or "<unknown>"
+        domain = scenario.get("domain")
+        if isinstance(domain, str) and domain:
+            selected = [
+                item for item in configs
+                if isinstance(item, dict) and domain in item.get("domains", [])
+            ]
+            if len(selected) < 2:
+                errors.append(f"{scenario_id}: domain '{domain}' must select a baseline and at least one candidate")
+            if baseline in config_by_id and domain not in config_by_id[baseline].get("domains", []):
+                errors.append(f"{scenario_id}: baseline_config '{baseline}' is not enabled for domain '{domain}'")
+
+        if not isinstance(scenario.get("benchmark_command"), str) or not scenario["benchmark_command"].strip():
+            errors.append(f"{scenario_id}: benchmark_command is required")
+        setup_commands = scenario.get("setup_commands", [])
+        if not isinstance(setup_commands, list) or any(not isinstance(command, str) or not command.strip() for command in setup_commands):
+            errors.append(f"{scenario_id}: setup_commands must be an array of non-empty strings")
+        if not is_number(scenario.get("setup_wait_seconds", 0), allow_zero=True):
+            errors.append(f"{scenario_id}: setup_wait_seconds must be a non-negative number")
+        if not is_number(scenario.get("measurement_timeout_seconds", 1800)):
+            errors.append(f"{scenario_id}: measurement_timeout_seconds must be a positive number")
+
         patterns = scenario.get("metric_patterns")
         if not isinstance(patterns, dict) or not patterns:
-            errors.append(f"{scenario.get('id')}: metric_patterns must be a non-empty object"); continue
+            errors.append(f"{scenario_id}: metric_patterns must be a non-empty object")
+            continue
         for name, pattern in patterns.items():
+            if not isinstance(name, str) or not name.strip() or not isinstance(pattern, str):
+                errors.append(f"{scenario_id}: metric names and regexes must be non-empty strings")
+                continue
             try:
                 compiled = re.compile(pattern)
                 if "value" not in compiled.groupindex and compiled.groups < 1:
-                    errors.append(f"{scenario.get('id')}.{name}: regex needs a capture group or named 'value' group")
+                    errors.append(f"{scenario_id}.{name}: regex needs a capture group or named 'value' group")
             except re.error as exc:
-                errors.append(f"{scenario.get('id')}.{name}: invalid regex: {exc}")
+                errors.append(f"{scenario_id}.{name}: invalid regex: {exc}")
+
+    for config in configs:
+        if not isinstance(config, dict):
+            continue
+        config_id = config.get("id") or "<unknown>"
+        pack = config.get("server_pack")
+        if not isinstance(pack, dict):
+            errors.append(f"{config_id}: server_pack must be an object")
+            continue
+        if not isinstance(pack.get("url"), str) or not pack["url"].strip():
+            errors.append(f"{config_id}: server_pack.url is required")
+        parsed = urlparse(str(pack.get("url", "")))
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            errors.append(f"{config_id}: server_pack.url must be an HTTPS URL without embedded credentials")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", str(pack.get("sha256", ""))):
+            errors.append(f"{config_id}: server_pack.sha256 must be 64 hexadecimal characters")
+        start_command = pack.get("start_command")
+        if (
+            not isinstance(start_command, list)
+            or not start_command
+            or any(not isinstance(arg, str) or not arg for arg in start_command)
+        ):
+            errors.append(f"{config_id}: server_pack.start_command must be a non-empty string array")
+        if not isinstance(pack.get("server_root", "."), str):
+            errors.append(f"{config_id}: server_pack.server_root must be a string")
+        if not is_number(pack.get("startup_timeout_seconds", 300)):
+            errors.append(f"{config_id}: startup_timeout_seconds must be a positive number")
+        ready_regex = pack.get("ready_regex", r"Done \\(")
+        try:
+            re.compile(ready_regex)
+        except (re.error, TypeError) as exc:
+            errors.append(f"{config_id}: invalid ready_regex: {exc}")
+
     return errors
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("matrix")
-    parser.add_argument("--allow-template", action="store_true",
-                        help="Permit example.invalid URLs and all-zero checksums for CI schema tests.")
+    parser.add_argument(
+        "--allow-template",
+        action="store_true",
+        help="Permit example.invalid URLs and all-zero checksums for CI schema tests.",
+    )
     args = parser.parse_args()
     data = json.loads(Path(args.matrix).read_text(encoding="utf-8"))
     errors = validate(data)
     if not args.allow_template:
-        for config in data.get("configurations", []):
+        for config in data.get("configurations", []) if isinstance(data, dict) else []:
+            if not isinstance(config, dict):
+                continue
             pack = config.get("server_pack") or {}
             if ".invalid" in str(pack.get("url", "")) or str(pack.get("sha256", "")) == "0" * 64:
-                errors.append(f"{config.get('id')}: replace the template URL and zero checksum before running benchmarks")
-    if errors: raise SystemExit("\n".join(f"ERROR: {x}" for x in errors))
+                errors.append(
+                    f"{config.get('id')}: replace the template URL and zero checksum before running benchmarks"
+                )
+    if errors:
+        raise SystemExit("\n".join(f"ERROR: {error}" for error in errors))
     print("Matrix structure and server-pack references are valid.")
 
-if __name__ == "__main__": main()
+
+if __name__ == "__main__":
+    main()

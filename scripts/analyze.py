@@ -4,7 +4,23 @@ import argparse
 import json
 import math
 import statistics
+from collections import Counter
 from pathlib import Path
+
+
+def is_finite_number(value):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def numeric_metrics(item):
+    metrics = item.get("metrics")
+    if not isinstance(metrics, dict):
+        return {}
+    return {name: float(value) for name, value in metrics.items() if is_finite_number(value)}
 
 
 def median_absolute_deviation(values):
@@ -13,37 +29,101 @@ def median_absolute_deviation(values):
 
 
 def load_results(directory):
+    """Load every per-run record, keeping malformed/failed attempts visible."""
     results = []
     for path in sorted(Path(directory).glob("r*.json")):
-        if path.name == "execution-summary.json":
-            continue
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError) as exc:
+            results.append({
+                "run_id": path.stem,
+                "config_id": None,
+                "valid": False,
+                "metrics": {},
+                "failure_reason": f"Could not read result JSON: {exc}",
+            })
             continue
-        if isinstance(item.get("metrics"), dict):
-            results.append(item)
+
+        if not isinstance(item, dict):
+            results.append({
+                "run_id": path.stem,
+                "config_id": None,
+                "valid": False,
+                "metrics": {},
+                "failure_reason": "Result JSON must contain an object.",
+            })
+            continue
+
+        item.setdefault("run_id", path.stem)
+        if item.get("valid", True) is True and not numeric_metrics(item):
+            item["valid"] = False
+            item.setdefault("failure_reason", "No finite numeric metrics were recorded.")
+        results.append(item)
     return results
 
 
 def analyze(results, baseline):
-    grouped = {}
-    for item in results:
-        config = item.get("config_id")
-        block = item.get("block")
-        grouped.setdefault(config, []).append(item)
+    """Analyze valid observations and report failed attempts separately.
 
-    metric_names = sorted({name for item in results for name, value in item["metrics"].items()
-                           if isinstance(value, (int, float)) and not isinstance(value, bool)
-                           and math.isfinite(value)})
-    report = {"run_count": len(results), "baseline_config": baseline, "configurations": {}}
-    for config, items in sorted(grouped.items()):
+    Historical records without a valid field are treated as valid for
+    backwards compatibility, provided they contain finite numeric metrics.
+    """
+    attempted_by_config = {}
+    valid_by_config = {}
+    for item in results:
+        config = item.get("config_id") or "unknown"
+        attempted_by_config.setdefault(config, []).append(item)
+        if item.get("valid", True) is True and numeric_metrics(item):
+            valid_by_config.setdefault(config, []).append(item)
+
+    valid_rows = [
+        item for item in results
+        if item.get("valid", True) is True and numeric_metrics(item)
+    ]
+    invalid_rows = [item for item in results if item not in valid_rows]
+    metric_names = sorted({
+        name
+        for item in valid_rows
+        for name, value in numeric_metrics(item).items()
+        if is_finite_number(value)
+    })
+
+    report = {
+        "run_count": len(valid_rows),
+        "attempted_run_count": len(results),
+        "valid_run_count": len(valid_rows),
+        "invalid_run_count": len(invalid_rows),
+        "baseline_config": baseline,
+        "baseline_present": bool(valid_by_config.get(baseline)),
+        "configurations": {},
+    }
+
+    global_reasons = Counter()
+    invalid_details = []
+    for item in invalid_rows:
+        reason = str(item.get("failure_reason") or "Run marked invalid.")
+        config = item.get("config_id") or "unknown"
+        global_reasons[reason] += 1
+        invalid_details.append({
+            "run_id": item.get("run_id"),
+            "config_id": config,
+            "failure_reason": reason,
+        })
+
+    for config, attempted in sorted(attempted_by_config.items()):
+        valid = valid_by_config.get(config, [])
+        reasons = Counter(
+            str(item.get("failure_reason") or "Run marked invalid.")
+            for item in attempted
+            if item.get("valid", True) is not True or not numeric_metrics(item)
+        )
         metrics = {}
         for name in metric_names:
-            values = [float(x["metrics"][name]) for x in items
-                      if isinstance(x["metrics"].get(name), (int, float))
-                      and not isinstance(x["metrics"].get(name), bool)
-                      and math.isfinite(x["metrics"][name])]
+            values = [
+                numeric_metrics(item)[name]
+                for item in valid
+                if name in numeric_metrics(item)
+            ]
             if values:
                 metrics[name] = {
                     "n": len(values),
@@ -52,34 +132,61 @@ def analyze(results, baseline):
                     "min": min(values),
                     "max": max(values),
                 }
-        report["configurations"][config] = {"runs": len(items), "metrics": metrics}
+        report["configurations"][config] = {
+            "runs": len(valid),
+            "attempted_runs": len(attempted),
+            "valid_runs": len(valid),
+            "invalid_runs": len(attempted) - len(valid),
+            "failure_reasons": dict(sorted(reasons.items())),
+            "metrics": metrics,
+        }
+
+    # Only valid observations participate in within-block comparisons.
+    by_block = {}
+    for item in valid_rows:
+        block = item.get("block")
+        config = item.get("config_id")
+        if block is not None and config is not None:
+            by_block.setdefault(block, {}).setdefault(config, []).append(item)
 
     paired = {}
-    by_block = {}
-    for item in results:
-        if item.get("block") is not None:
-            by_block.setdefault(item["block"], {})[item.get("config_id")] = item
-    for config in sorted(grouped):
+    for config in sorted(valid_by_config):
         if config == baseline:
             continue
         comparisons = {}
         for metric in metric_names:
             deltas = []
-            for block, configs in by_block.items():
-                candidate = configs.get(config, {}).get("metrics", {}).get(metric)
-                control = configs.get(baseline, {}).get("metrics", {}).get(metric)
-                if (isinstance(candidate, (int, float)) and not isinstance(candidate, bool)
-                        and isinstance(control, (int, float)) and not isinstance(control, bool)
-                        and math.isfinite(candidate) and math.isfinite(control)):
-                    deltas.append(float(candidate) - float(control))
+            percentages = []
+            for configs in by_block.values():
+                candidate_rows = configs.get(config, [])
+                baseline_rows = configs.get(baseline, [])
+                if not candidate_rows or not baseline_rows:
+                    continue
+                # A randomized block should contain one run per configuration.
+                # Do not silently pair ambiguous duplicate observations.
+                if len(candidate_rows) != 1 or len(baseline_rows) != 1:
+                    continue
+                candidate = numeric_metrics(candidate_rows[0]).get(metric)
+                control = numeric_metrics(baseline_rows[0]).get(metric)
+                if candidate is None or control is None:
+                    continue
+                deltas.append(candidate - control)
+                if control != 0:
+                    percentages.append(100.0 * (candidate - control) / control)
             if deltas:
                 comparisons[metric] = {
                     "paired_blocks": len(deltas),
                     "median_candidate_minus_baseline": statistics.median(deltas),
                     "median_absolute_deviation": median_absolute_deviation(deltas),
+                    "percentage_paired_blocks": len(percentages),
                 }
+                if percentages:
+                    comparisons[metric]["median_percent_change_vs_baseline"] = statistics.median(percentages)
         paired[config] = comparisons
+
     report["paired_differences"] = paired
+    report["invalid_reason_counts"] = dict(sorted(global_reasons.items()))
+    report["invalid_run_details"] = invalid_details
     return report
 
 
@@ -91,10 +198,12 @@ def main():
     args = parser.parse_args()
     results = load_results(args.results)
     if not results:
-        raise SystemExit("No valid result JSON files found.")
+        raise SystemExit("No run records found.")
     report = analyze(results, args.baseline)
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
+    if not report["valid_run_count"]:
+        print("No successful observations; wrote a failure-only report.")
 
 
 if __name__ == "__main__":

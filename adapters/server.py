@@ -45,6 +45,14 @@ def safe_extract(archive, destination):
         raise ValueError("Server pack must be a ZIP or tar archive.")
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def obtain_pack(pack, cache_root):
     url, expected = pack.get("url"), pack.get("sha256")
     if not url or not expected or not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
@@ -56,12 +64,12 @@ def obtain_pack(pack, cache_root):
         request = urllib.request.Request(url, headers={"User-Agent": "MCRT-benchmark-harness/1"})
         with urllib.request.urlopen(request, timeout=90) as response, temporary.open("wb") as out:
             shutil.copyfileobj(response, out)
-        actual = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        actual = sha256_file(temporary)
         if actual.lower() != expected.lower():
             temporary.unlink(missing_ok=True)
             raise ValueError(f"Server-pack checksum mismatch: expected {expected}, got {actual}")
         temporary.replace(archive)
-    actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+    actual = sha256_file(archive)
     if actual.lower() != expected.lower():
         archive.unlink(missing_ok=True)
         raise ValueError("Cached server pack failed SHA-256 verification.")

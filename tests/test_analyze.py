@@ -1,5 +1,9 @@
+import json
+import tempfile
 import unittest
-from scripts.analyze import analyze, median_absolute_deviation
+from pathlib import Path
+
+from scripts.analyze import analyze, load_results, median_absolute_deviation
 
 
 class AnalysisTests(unittest.TestCase):
@@ -18,6 +22,40 @@ class AnalysisTests(unittest.TestCase):
         paired = report["paired_differences"]["candidate"]["mspt"]
         self.assertEqual(paired["paired_blocks"], 2)
         self.assertEqual(paired["median_candidate_minus_baseline"], -2.5)
+        self.assertAlmostEqual(paired["median_percent_change_vs_baseline"], -11.8181818182)
+
+    def test_invalid_runs_are_reported_but_excluded_from_statistics(self):
+        rows = [
+            {"run_id": "r0001", "config_id": "baseline", "block": 1, "metrics": {"mspt": 20}},
+            {"run_id": "r0002", "config_id": "candidate", "block": 1, "metrics": {"mspt": 18}},
+            {
+                "run_id": "r0003",
+                "config_id": "candidate",
+                "block": 2,
+                "valid": False,
+                "metrics": {},
+                "failure_reason": "server readiness timeout",
+            },
+        ]
+        report = analyze(rows, "baseline")
+        self.assertEqual(report["attempted_run_count"], 3)
+        self.assertEqual(report["valid_run_count"], 2)
+        self.assertEqual(report["invalid_run_count"], 1)
+        self.assertEqual(report["configurations"]["candidate"]["valid_runs"], 1)
+        self.assertEqual(report["invalid_reason_counts"], {"server readiness timeout": 1})
+        self.assertEqual(report["paired_differences"]["candidate"]["mspt"]["paired_blocks"], 1)
+
+    def test_load_results_keeps_invalid_json_visible(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "r0001.json").write_text("{bad json", encoding="utf-8")
+            (root / "r0002.json").write_text(
+                json.dumps({"run_id": "r0002", "config_id": "a", "valid": False, "metrics": {}, "failure_reason": "timeout"}),
+                encoding="utf-8",
+            )
+            rows = load_results(root)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row["valid"] is False for row in rows))
 
 
 if __name__ == "__main__":
