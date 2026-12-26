@@ -59,6 +59,15 @@ class MatrixValidationTests(unittest.TestCase):
     def test_valid_matrix(self):
         self.assertEqual(validate(sample_matrix()), [])
 
+    def test_accepts_multi_command_workload(self):
+        matrix = sample_matrix()
+        matrix["scenarios"][0].pop("benchmark_command")
+        matrix["scenarios"][0]["benchmark_commands"] = [
+            "/forceload add -112 -112 112 112",
+            "/tick sprint 10000",
+        ]
+        self.assertEqual(validate(matrix), [])
+
     def test_rejects_missing_checksum_and_capture_group(self):
         matrix = sample_matrix()
         matrix["configurations"][0]["server_pack"] = {
