@@ -61,7 +61,7 @@ class ServerAdapterTests(unittest.TestCase):
                 "MCRT_OUTPUT_DIR": str(output),
                 "MCRT_MATRIX": str(matrix_path)
             }
-            with patch.dict(os.environ, environment, clear=False), patch("os.getcwd", return_value=str(root)):
+            with patch.dict(os.environ, environment, clear=False):
                 previous = Path.cwd()
                 os.chdir(root)
                 try:
