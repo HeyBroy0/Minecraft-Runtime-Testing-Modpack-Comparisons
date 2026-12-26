@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import sys
 import tempfile
@@ -5,7 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import scripts.run_schedule as run_schedule
+RUN_SCHEDULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "run-schedule.py"
+RUN_SCHEDULE_SPEC = importlib.util.spec_from_file_location("run_schedule", RUN_SCHEDULE_PATH)
+run_schedule = importlib.util.module_from_spec(RUN_SCHEDULE_SPEC)
+RUN_SCHEDULE_SPEC.loader.exec_module(run_schedule)
 
 
 class RunScheduleTests(unittest.TestCase):
