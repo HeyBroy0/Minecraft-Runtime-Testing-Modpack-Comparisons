@@ -20,6 +20,13 @@ import urllib.request
 from copy import deepcopy
 from pathlib import Path
 
+# Direct execution sets sys.path[0] to scripts/, not the repository root.
+# Resolve imports relative to this file so the builder works in GitHub Actions
+# and when invoked from another working directory.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 from adapters.pack_hash import sha256_directory
 
 USER_AGENT = "Minecraft-Runtime-Testing-Modpack-Comparisons/1.0 (GitHub Actions)"
