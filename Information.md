@@ -608,7 +608,7 @@ Advantages:
 Limitations:
 
 - Does not measure client rendering or GPU effects.
-- Is not identical to the integrated server embedded in singleplayer.
+- Is not necessarily identical to the integrated server embedded in singleplayer.
 - Does not automatically represent a LAN session with actual players.
 
 ### Integrated server — later phase
@@ -763,7 +763,7 @@ Each repetition extracts a fresh copy of the archive so world mutations from a p
 ### Phase 3 — AI-assisted campaign authoring and analysis
 
 - [ ] Define strict machine-readable schemas for configurations, scenarios, metrics, and reports.
-- [ ] Allow an agent to propose bounded test matrices from a hypothesis and domain.
+- [ ] Allow an AI to propose bounded test matrices from a hypothesis and domain.
 - [ ] Require matrix/archive validation before execution.
 - [ ] Generate explainable schedules and preserve seeds.
 - [ ] Produce machine-readable analysis plus a readable report.
@@ -805,22 +805,7 @@ Third-party tool capabilities and compatibility can change. Confirm from the pro
 
 ---
 
-## 17. Legacy visual links from the original project notes
-
-The initial consolidated notes contained these embedded visual references. They are retained here as historical context, not as authoritative technical sources or evidence of mod compatibility:
-
-- Minecraft icon image: https://images.openai.com/static-rsc-4/uq3hDC6zKpOY6uW0qhBNlWA0inVG0cfy5i5bRNbBMwCa70DHvOoS6NOSPb1EMHKIIYJfDAeZifnpuLMilbP2HXmZO72-AinuiQLF1aVjXwA7j91EEHySsCKyN2yANtLqLpH2HJy5r8e-W2vB9QQ9JINOtsKeNeFTZlK54214V_U?purpose=inline
-- “Socialist Enviro-Sensitive Minecrafting | Shuffle Collective” image: https://images.openai.com/static-rsc-4/Vfl9wqVxN1srSQrxbdkB-HMHm8g1mYnwAxVey5IARCHYPwX3fgp8zmOqjoqrqTKX8e4KGmaPn7E6dA0S5j1B3RroyNV-wKC0Wnk3t-5IgfDQD-4oAnF7G7iciKr4B3L3HLGHJk8vDH6pD1nH0zMaOa5enAbLx8npzYSr6j04OTuY?purpose=inline
-- “Sergent_Patate — MineMev” image: https://images.openai.com/static-rsc-4/LKPWpqiBD3id2H50V5AWjzbLPxcwHdPPuUbfu-nqMffBzXW4dkor95_HPnPHeQXR-qW5Dy9zhOwxfYYNQpf8VEnnU1g7eREgCDebb9mbvwE7hn21yg9yX0V20HtjDcfvIZYwRjJEqXA3kYpFgLInwZ58vi4Nq3WXZRdEfRtfIA0?purpose=inline
-- Minecraft 1.18 Experimental Snapshot 5 image/article reference: https://images.openai.com/static-rsc-4/ItNg-iGo7zLxzoolIJoWZcPvVpczEPxMRsCIMvl3DyMRQYwYGZqDr_oeHBJKE1bHb8FYrBZbHqXuPIsuGjgYvzmV84wJlvdi-C6VmJ0vU6-C8XPPFDd2PrQafZWoMmIpwMCG7hsqxE98rrINS97ZWQy79VlH3Flp8TEu00zVe9k?purpose=inline
-- “Vendetta Gaming Community - Minecraft Server IP” image: https://images.openai.com/static-rsc-4/ilXdhELXjNDbYEZ6F941mByuBxRLkE3c2Zrtq_Pw8vX8FBInNxRNotP1GRqUN2Bww1kAoiT35U_o0ZaYMnlqWtccr4DLG4SXo1iuhO-iZqLADcCx3ovsDUIzCZiJQBwwEY0VB-hg-fBH4R78hF7fBMPZZEDpMmsz_O141bZ8wlA?purpose=inline
-- French server RAM guide image: https://images.openai.com/static-rsc-4/mfuYq80vMvchaDE_DadPtaMQljsOP2P1uqQfXe6UQhnSf4CePw2LzRye2ErprHD33LbUlwlCOPgaNkHLLsHpwWmAB3r0ArPVqgQTH1hj_15wgeewOsHqRwJQtY?purpose=inline
-
-These visual URLs were copied from the source notes and may be ephemeral. Do not depend on them for project operation.
-
----
-
-## 18. Summary / north star
+## 17. Summary / north star
 
 The project is not merely a mod comparison spreadsheet or an FPS overlay. It is intended to become an automated experimental system for Minecraft runtime behavior.
 
