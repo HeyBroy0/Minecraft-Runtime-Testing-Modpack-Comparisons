@@ -7,13 +7,13 @@
 - Standard GitHub-hosted runners, including ubuntu-24.04, are free for public repositories; they do not consume monthly included Actions minutes.
 - Maximum GitHub-hosted job execution: **6 hours**. The workflow-run limit is separate: **35 days**.
 - GitHub Free currently allows **20 concurrent standard jobs** and **500 MB Actions + Packages storage**. Public artifacts may be retained for up to **90 days**.
-- The reliability workflow intentionally remains timeout-minutes: 360. Do not raise or bypass this job limit.
+- All three workflows intentionally remain timeout-minutes: 360. Do not raise or bypass this job limit.
 
 Sources: [GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions), [usage limits](https://docs.github.com/en/actions/reference/limits), [GitHub-hosted runner limits](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [artifact retention](https://docs.github.com/en/actions/using-workflows/storing-workflow-data-as-artifacts#configuring-a-custom-artifact-retention-period).
 
 ## Reliability-workflow budget
 
-The long sequential run step uses a controlled stop-starting deadline:
+All three Minecraft-capable workflows (reliability study, current multi-workload benchmark, and legacy archive benchmark) use the same controlled stop-starting deadline:
 
 - Workflow clock starts in the first step.
 - No new Minecraft server observation starts after **4h 50m** of job runtime.
