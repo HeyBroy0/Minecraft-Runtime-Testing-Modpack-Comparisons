@@ -122,6 +122,24 @@ The baseline in both campaigns has the pinned Fabric API as a common dependency 
 
 The matrix now includes four selectable server workloads: tick-sprint, villager/entity AI, observer-clock redstone, and forced chunk generation. Select `all` or a comma-separated workload list; see [multi-workload benchmark protocol](docs/multi-workload-benchmarks.md). The batch deliberately excludes real-client networking until a protocol-aware client harness exists.
 
+## Run and audit the reliability study
+
+From a local machine with GitHub CLI installed and authenticated for this repository, run:
+
+```bash
+python scripts/dispatch-reliability-study.py \
+  --campaign lithium-vs-gluon \
+  --scenario tick-sprint \
+  --tick-counts 10000,25000,50000 \
+  --repetitions 12 \
+  --seed 20261228 \
+  --world-seed 20261228
+```
+
+The helper dispatches `.github/workflows/reliability-study.yml`, watches the run, downloads its artifacts, and prints paths to the generated reliability and work-equivalence reports. JFR is disabled for primary measurements. The workflow's parent/legal-guardian EULA approval gate remains mandatory; the helper cannot set or bypass it.
+
+Campaigns also produce `work-equivalence.md` / `work-equivalence.json`. These reports check that the requested synthetic ticks completed, all planned villagers were summoned, all planned observers were placed, and the expected chunk set was force-loaded. Newly persisted terrain chunks are reported separately as an output proxy, not a direct generation-event counter.
+
 ## Measurement depth and reliability study
 
 The server adapter now records benchmark-interval CPU, memory, I/O, page-fault, context-switch, and thread telemetry, plus synthetic ticks per wall-second and CPU-second. Optional Java Flight Recorder files are available for separate diagnostic runs. The manual [tick-count vs block-count reliability study](.github/workflows/reliability-study.yml) varies sprint length and randomized block count independently; see the [measurement and reliability protocol](docs/multi-workload-benchmarks.md).
