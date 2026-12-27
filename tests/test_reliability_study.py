@@ -119,7 +119,7 @@ class ReliabilityStudyTests(unittest.TestCase):
         )
         self.assertEqual(
             report["fixed_block_count_comparison_across_tick_lengths"][0][
-                "paired_full_process_cpu_seconds_total"
+                "campaign_workload_process_cpu_seconds_total"
             ],
             51.0,
         )
