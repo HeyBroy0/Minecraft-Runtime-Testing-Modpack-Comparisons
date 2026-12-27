@@ -1,67 +1,56 @@
-# Project status and evidence
+# Current project status
 
-**Checked:** 2026-12-27 UTC · **Branch:** `main`  
-**Purpose:** detailed progress, measured evidence, current proposals, and backlog. For default AI context use [Information.md](Information.md).
+This file describes the current repository state and unresolved work. It is not a campaign log; historical measurements, per-run data, and comparison findings belong in [results](results/README.md). Start with [Information.md](Information.md) for default AI context.
 
-## Current status
+## Implemented
 
-The Minecraft 26.3 / Fabric Loader 0.20.1 / Java 25 dedicated-server pipeline builds matched packs, schedules seeded randomized paired blocks, runs fresh isolated server processes sequentially on one hosted worker, validates declared setup/work, captures process and cgroup telemetry, and produces workload-separated analysis.
-
-| Area | State |
+| Component | Current repository state |
 |---|---|
-| Pack building, scheduler, adapter, four server workloads | Implemented and exercised on GitHub-hosted runners. |
-| Setup validation | Implemented; redstone acknowledgement race fixed in merged [PR #6](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/6). |
-| Process/cgroup telemetry | Process-tree CPU/RSS/thread/I/O counters and cgroup-v2 CPU quota/cpuset, throttling, pressure, and memory-event telemetry implemented. |
-| Analysis/reporting | Paired analysis and reports implemented. Expanded automatic drift/resource/work-equivalence diagnostics are in open [PR #9](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9), not on `main`. |
-| AI campaign dispatch | Validated push-request route implemented. A request branch/file launches a real workflow. |
-| Multithreaded mod scaling | Design only; no scaling campaign launched. |
-| Real-client networking, rendering, integrated server, local Ryzen/Windows | Not implemented or measured. |
+| Pack construction | Builds matched baseline/candidate Fabric server packs from pinned, checked-in definitions; exact versions and artifact identities live in `configs/`. |
+| Workload definitions | Four selectable dedicated-server workloads: synthetic tick sprint, entity AI, redstone clock, and chunk generation. |
+| Scheduling and isolation | Seeded randomized paired blocks; configurations run sequentially on one worker; each observation gets a fresh server process and isolated state. |
+| Server adapter | Startup/readiness, setup acknowledgements, work-count assertions, measured commands, structured output/logs, safe archive handling, and process shutdown. |
+| Measurement | Startup/setup/measurement timing; process-tree CPU, RSS, threads, page faults, context switches and I/O; host fingerprint; cgroup-v2 CPU/memory pressure data where available. |
+| Analysis | Valid/invalid run handling, per-configuration summaries, paired block differences, reports, reliability analysis, and work-equivalence outputs. |
+| Tooling | Local GitHub CLI dispatchers and a validated AI request-commit route for starting the existing workflows. |
+| Approval | Minecraft-capable workflows retain the live, fail-closed parent/legal-guardian approval check. |
 
-## Verified campaign evidence
+The implementation details, source paths, artifact schema, metric semantics, and tooling decisions are in [Agent implementation reference](docs/agent-implementation-reference.md).
 
-| Evidence | Actions run | Result and limitation |
-|---|---:|---|
-| Tick-count/block-count reliability study | [#52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) | 108/108 observations and work-equivalence checks passed. [Report](results/reliability-study-2026-12-27.md) |
-| 11-configuration tick-sprint screen | [#52062417376](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062417376) | 396/396 observations and declared work checks passed. |
-| 11-configuration entity-AI screen | [#52062419764](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062419764) | 396/396 observations and summon-count checks passed; AI decisions/pathfinding are not directly counted. |
-| 11-configuration chunk-generation screen | [#52062424986](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062424986) | 396/396 observations and declared work checks passed; force-load and persisted-region counts are proxies, not timed chunk-completion counters. |
-| Corrected redstone retry | [#52078729955](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078729955) | 395/396 valid; one setup-acknowledgement collection timeout before PR #6. |
-| Follow-up redstone setup smoke | [#52120432624](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52120432624) | 99/99 valid; 24 observer-placement acknowledgements, 25-chunk force-load acknowledgement, and requested synthetic ticks passed. Does **not** directly count pulses or redstone updates. |
+## Current validation and limitations
 
-Two earlier three-arm campaigns covered tick-sprint only (9 observations each); two later four-workload comparisons covered 36 observations each. Their historical redstone rows are not valid evidence because observer positions were unloaded. The later Lithium-vs-Gluon comparison [#52078735696](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078735696) had 27/36 valid rows because its nine redstone observations hit the old acknowledgement race; the server-suite-vs-Gluon comparison [#52078739089](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078739089) completed 36/36. See [results index](results/README.md) and the individual reports.
+The pipeline has been exercised on hosted runners across all four implemented workload classes. The redstone setup-acknowledgement race has been fixed; the corrected setup smoke test passed. This verifies the declared placement, force-load, and synthetic-tick checks—not physical redstone pulse/update throughput. Historical results and all sample counts are in [results](results/README.md).
 
-## Interpretation constraints and findings
+Important measurement limitations remain:
 
-- Compare arms only within the same campaign/host. Hosted CPU models differ; absolute results across runners are not directly comparable.
-- The 11-configuration tick-sprint, entity-AI, and chunk-generation screens each completed 12 randomized blocks at three sprint lengths (10k/25k/50k). Longer sprints improved median throughput in all three, but do not convert these observations into a universal mod ranking.
-- A post-hoc analysis found common-mode temporal trends for 10k tick-sprint (Kendall tau 0.576, BH q 0.039) and 10k chunk generation (tau 0.758, q 0.0022). The cause is unknown; JIT/warm-up, host contention, frequency/power state, GC, filesystem caching, and quota pressure are hypotheses, not established causes. See [runner/workload analysis](results/runner-drift-and-workload-analysis-2026-12-27.md).
-- Hosted jobs exposed four logical CPUs. Process-tree CPU/wall ratios were about 2.4–3.1 core-equivalents; this proves aggregate multi-CPU process activity, not per-thread utilization or Minecraft Server-thread load.
-- Entity workload counts verify 36 villager summons, not AI decisions or pathfinding. Redstone checks verify placement/force-load/tick acknowledgements, not pulse counts. Chunk force-load acknowledgements and Anvil region-table deltas are coarse proxies, not direct in-interval completion counts.
-- The randomized block—not ticks, JFR samples, or thread samples—is the independent repetition unit. Do not drop late blocks merely to narrow uncertainty.
+- Entity-count/exposure checks do not directly count AI decisions or pathfinding work.
+- Redstone setup acknowledgements do not directly count pulses or updates.
+- Force-load acknowledgements and persisted Anvil region-table deltas are not direct timed chunk-completion counters.
+- Process-tree totals do not identify per-thread CPU use or isolate the Minecraft Server thread.
+- Derived MSPT display precision is not instrument accuracy; JFR is diagnostic and can perturb measurements.
+- Hosted-runner measurements are not measurements of a local target machine. Compare arms within a campaign/host.
 
-## Open proposal: PR #9
+## Pending proposal and user constraint
 
-[PR #9](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9) is open against `main` (head `68599288d6002bdab68817c37b5f012e50d90e13`, 3 commits, 11 files; 575 additions / 101 deletions at last check). Its validation workflow [#52126981709](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52126981709) passed. It is **not merged**; do not describe its implementation or configuration changes as present on `main`.
+A [review proposal](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9) remains unmerged. It adds block-aware drift/resource/work-equivalence diagnostics, separate candidate-specific parallel-workload designs, CPU-allocation preflight work, and a persistent excluded-candidate entry. Its implementation must not be described as present on `main` until merged and verified.
 
-The proposal adds automatic block-order/time/position/autocorrelation diagnostics, host-resource summaries and exploratory associations, and a declared-work audit that distinguishes passed, failed, and unverified checks. Its inferential safeguards include preselecting one primary metric per workload, requiring at least eight complete randomized blocks, deterministic permutation tests, block-level bootstrap intervals, and Benjamini–Hochberg correction within named diagnostic families. Resource associations are exploratory, not causal. The PR also proposes isolated workload designs for C2ME, Async, Worldthreader, Fabrolia, and ScalableLux plus verified CPU-allocation preflight for worker scaling. See [multithreaded protocol](docs/multithreaded-benchmarks.md) for the task-level design details.
-
-**Krypton is user-blocked.** PR #9 removes its active server-suite entry and retains its pin as excluded/blocked metadata. Until that change is merged, the checked-in `configs/server-build-suite.json` still contains the old Krypton pin; do not dispatch that profile or reintroduce Krypton.
+**Krypton is user-blocked.** The current main-branch server-suite config still includes its historical entry. Do not dispatch that profile or reintroduce Krypton; the review proposal is intended to preserve the exclusion in config. See [mod inventory](docs/mod-inventory.md) and [design decisions](docs/design-decisions.md).
 
 ## Remaining work
 
-1. Review and merge PR #9 only after its code, statistical safeguards, and exclusion behavior are checked.
-2. After merge, run the automated diagnostics against representative archived artifacts and compare them with the existing post-hoc report.
-3. Implement direct physical-work counters/completion barriers: chunk completion and persistence, AI/pathfinding work, deterministic random-tick state changes, and redstone pulses/updates.
-4. Enforce measured cgroup CPU quota/cpuset preflight in the runner; add low-overhead per-thread CPU and queue/backlog accounting.
-5. Pin exact candidate artifacts/dependencies/configs, verify effective worker-pool sizes, and pilot long enough to saturate the pool. On a 4-vCPU runner, 1/2/4 are CPU-backed scaling points; 8/16 are oversubscription tests only. True 8/16-vCPU scaling needs matching allocations.
-6. Keep networking, client rendering, integrated-server, and local-hardware testing as separate classes with their own correctness and instrumentation.
+1. Resolve the review proposal; verify changes on `main` before treating proposed diagnostics or config exclusions as implemented.
+2. Add direct correctness/work counters and completion barriers for chunk completion/persistence, AI/pathfinding, deterministic random-tick state changes, and redstone pulses/updates.
+3. Enforce and record actual CPU quota/cpuset preflight; add low-overhead per-thread CPU attribution and worker queue/backlog measurements.
+4. Pin and validate each parallel-mod candidate, dependency, configuration, and effective worker-pool size. Pilot workloads long enough to saturate worker pools. Treat worker counts above the runner's actual allocation as oversubscription, not scaling.
+5. Keep real-client networking, rendering, integrated-server, and local-hardware tests separate, each with its own workload, correctness checks, and instrumentation.
 
-## Task references and data locations
+## Task-specific references and data locations
 
-- Implementation/source paths, workflow distinctions, artifact schema, metric definitions, and tool adoption: [agent implementation reference](docs/agent-implementation-reference.md).
-- Randomization and statistical unit: [benchmark protocol](docs/benchmark-protocol.md).
-- Workload setup, process telemetry, JFR, and reliability design: [multi-workload protocol](docs/multi-workload-benchmarks.md).
-- Worker scaling, candidate-specific designs, and CPU instrumentation: [multithreaded protocol](docs/multithreaded-benchmarks.md).
-- AI push-request dispatch versus local/manual execution: [AI workflow access](docs/ai-workflow-access.md) and [GitHub-only readiness](docs/github-only-readiness.md).
+- Implementation paths, current build/workflow method, tool choices, metrics, and artifact layout: [agent implementation reference](docs/agent-implementation-reference.md).
+- Benchmark validity, pairing, and statistics: [benchmark protocol](docs/benchmark-protocol.md).
+- Workload setup and process/resource telemetry: [multi-workload protocol](docs/multi-workload-benchmarks.md).
+- CPU/thread scaling and candidate designs: [multithreaded protocol](docs/multithreaded-benchmarks.md).
+- AI dispatch and local/manual operation: [AI workflow access](docs/ai-workflow-access.md), [GitHub-only readiness](docs/github-only-readiness.md).
 - Approval and revocation: [parent/guardian guide](docs/parent-guardian-approval.md).
-- Curated reports are committed under `results/`; raw per-run JSON, logs, schedules, host/build metadata, and analysis are Actions artifacts (90-day retention). Server packs and generated worlds are not uploaded.
+
+Curated, versioned reports are committed under `results/`. Raw per-run JSON, logs, schedules, host/build metadata, and generated analysis remain in GitHub Actions artifacts. Server packs and generated worlds are not uploaded. Do not use this file as a substitute for the relevant report when interpreting measured data.
