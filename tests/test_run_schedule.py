@@ -14,7 +14,7 @@ RUN_SCHEDULE_SPEC.loader.exec_module(run_schedule)
 
 
 class RunScheduleTests(unittest.TestCase):
-    def test_failed_adapter_is_saved_as_an_invalid_run(self):
+    def test_failed_adapter_is_saved_as_an_invalid_run_with_work_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             schedule = root / "schedule.json"
@@ -48,14 +48,14 @@ class RunScheduleTests(unittest.TestCase):
             output = root / "results"
             with patch.dict(os.environ, {"MCRT_MATRIX": str(matrix)}, clear=False):
                 with patch(
-                "sys.argv",
-                [
-                    "run-schedule.py",
-                    "--schedule", str(schedule),
-                    "--adapter", f"{sys.executable} {adapter}",
-                    "--output-dir", str(output),
-                ],
-            ):
+                    "sys.argv",
+                    [
+                        "run-schedule.py",
+                        "--schedule", str(schedule),
+                        "--adapter", f"{sys.executable} {adapter}",
+                        "--output-dir", str(output),
+                    ],
+                ):
                     with self.assertRaises(SystemExit) as raised:
                         run_schedule.main()
 
