@@ -93,7 +93,7 @@ def build_schedule(config_ids, repetitions, seed, workload_ids=None):
     return result
 
 
-def select_workloads(matrix, selector):
+def select_workloads(matrix, selector, include_interactions=False):
     scenarios = matrix.get("scenarios", [])
     by_id = {scenario.get("id"): scenario for scenario in scenarios if isinstance(scenario, dict)}
     requested = str(selector or "all").strip()
@@ -120,7 +120,7 @@ def select_workloads(matrix, selector):
             if isinstance(config, dict)
             and isinstance(config.get("domains"), list)
             and domain in config["domains"]
-            and not config.get("requires_explicit_interaction", False)
+            and (include_interactions or not config.get("requires_explicit_interaction", False))
         ]
         if baseline_id not in eligible or len(eligible) < 2:
             raise ValueError(
@@ -149,7 +149,11 @@ def main():
         help="Use 'all' or a comma-separated list of workload IDs (e.g. tick-sprint,entity-ai).",
     )
     parser.add_argument("--scenario", help="Deprecated alias for selecting one workload ID.")
-    parser.add_argument("--include-interactions", action="store_true", help="Retained for CLI compatibility.")
+    parser.add_argument(
+        "--include-interactions",
+        action="store_true",
+        help="Explicitly include configurations marked as cross-domain interaction tests.",
+    )
     parser.add_argument("--output", default="schedule.json")
     args = parser.parse_args()
 
@@ -158,7 +162,9 @@ def main():
         raise SystemExit("Use either --workloads or --scenario, not both.")
     selector = args.workloads or args.scenario or "all"
     try:
-        workload_ids, config_ids = select_workloads(matrix, selector)
+        workload_ids, config_ids = select_workloads(
+            matrix, selector, include_interactions=args.include_interactions
+        )
         result = build_schedule(config_ids, args.repetitions, args.seed, workload_ids)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

@@ -55,6 +55,27 @@ class ScheduleTests(unittest.TestCase):
         chosen, _ = select_workloads(matrix, "entities")
         self.assertEqual(chosen, ["entities"])
 
+    def test_interaction_configurations_require_explicit_opt_in(self):
+        matrix = {
+            "baseline_config": "baseline",
+            "scenarios": [{"id": "ticks", "domain": "server-tick"}],
+            "configurations": [
+                {"id": "baseline", "domains": ["server-tick"]},
+                {"id": "candidate", "domains": ["server-tick"]},
+                {
+                    "id": "cross-domain-combination",
+                    "domains": ["server-tick", "network"],
+                    "requires_explicit_interaction": True,
+                },
+            ],
+        }
+        _, default_ids = select_workloads(matrix, "ticks")
+        _, opted_in_ids = select_workloads(matrix, "ticks", include_interactions=True)
+        self.assertEqual(default_ids, ["baseline", "candidate"])
+        self.assertEqual(
+            opted_in_ids,
+            ["baseline", "candidate", "cross-domain-combination"],
+        )
     def test_invalid_repetitions(self):
         with self.assertRaises(ValueError):
             build_schedule(["a"], 0, 1)
