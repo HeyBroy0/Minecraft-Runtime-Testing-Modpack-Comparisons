@@ -12,7 +12,7 @@ The repository has progressed from a schedule/adapter scaffold to a working GitH
 
 **Campaign execution evidence:** four three-arm campaigns completed, with 90 observations carrying the legacy adapter-valid flag: two tick-sprint campaigns (9 observations each) and two four-workload campaigns (36 observations each). A post-hoc log audit found all historical redstone placements failed because their positions were not loaded; those 18 redstone rows did not perform the intended workload and are not valid redstone evidence. The legacy villager runs did summon 36 villagers each, but their spread selector returned no entities (the summons were already at fixed grid positions). The updated harness validates setup counts before marking new observations valid. Campaigns ran on different hosted CPU models, so compare each candidate only against its own campaign baseline.
 
-**Current activity:** reliability-study run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) is in progress; its result is not yet available. The corrected redstone retest is not present in the latest reviewed Actions runs. The network harness remains a design document, not an implementation. Client rendering, integrated-server behavior, real-client networking, and local Ryzen performance are not yet measured.
+**Current activity:** the 108-run reliability study is complete; the corrected redstone retest is not present in the latest reviewed Actions runs. The network harness remains a design document, not an implementation. Client rendering, integrated-server behavior, real-client networking, and local Ryzen performance are not yet measured.
 
 ## Completed campaign record
 
@@ -38,13 +38,13 @@ The detailed reports contain per-block changes, per-configuration statistics, wo
 | Profiling | Optional JFR diagnostics; disabled by default for primary comparisons. |
 | Validation | Python compilation, matrix validation, sample scheduling, and unittest suite run by GitHub Actions. |
 | Benchmark dispatch | Local GitHub CLI campaign launcher added; defaults to six-block corrected redstone retest and can select any workload subset. |
-| Reliability study | Workflow, local GitHub CLI dispatcher, artifact collection, and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) currently in progress. |
+| Reliability study | Workflow, local GitHub CLI dispatcher, artifact collection, and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) completed successfully: 108/108 runs, 0 failures. |
 | Real-client networking | Contract and protocol design only; driver is not bundled or implemented. |
 | Client/integrated/local testing | Future scope; no established renderer or Ryzen measurement runner. |
 
 ## Execution and data locations
 
-Post-dispatch main validation [run #162](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed after the AI-dispatch workflow was merged. The reliability benchmark run above is still active; do not report its output as measured.
+Post-dispatch main validation [run #162](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed after the AI-dispatch workflow was merged. The reliability benchmark run above is complete; see the linked report and artifact.
 
 - Recommended build-and-benchmark workflow: .github/workflows/build-and-benchmark-server.yml.
 - Legacy archive-based workflow: .github/workflows/benchmark-server.yml. The checked-in archive matrix is a template with placeholder URLs/checksums and is not ready for an actual archive campaign.
