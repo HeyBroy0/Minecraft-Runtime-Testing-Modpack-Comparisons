@@ -33,7 +33,7 @@ def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=REPO)
     parser.add_argument("--ref", default="main")
-    parser.add_argument("--campaign", choices=("lithium-vs-gluon", "suite-vs-gluon"), default="lithium-vs-gluon")
+    parser.add_argument("--campaign", choices=("lithium-vs-gluon", "suite-vs-gluon", "mod-variability-sweep"), default="lithium-vs-gluon")
     parser.add_argument("--scenario", choices=SCENARIOS, default="tick-sprint")
     parser.add_argument("--tick-counts", type=parse_tick_counts, default=parse_tick_counts("10000,25000,50000"))
     parser.add_argument("--repetitions", type=int, default=12)
