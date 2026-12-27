@@ -35,7 +35,7 @@ The detailed reports contain per-block changes, per-configuration statistics, wo
 | Analysis and reporting | Valid/invalid counts, medians, mean/SD/MAD/range, paired block differences, optional timing estimates, Markdown report. |
 | Profiling | Optional JFR diagnostics; disabled by default for primary comparisons. |
 | Validation | Python compilation, matrix validation, sample scheduling, and unittest suite run by GitHub Actions. |
-| Reliability study | Workflow, local GitHub CLI dispatcher, artifact collection, and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; execution pending. |
+| Benchmark dispatch | Local GitHub CLI campaign launcher added; defaults to six-block corrected redstone retest and can select any workload subset. |\n| Reliability study | Workflow, local GitHub CLI dispatcher, artifact collection, and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; execution pending. |
 | Real-client networking | Contract and protocol design only; driver is not bundled or implemented. |
 | Client/integrated/local testing | Future scope; no established renderer or Ryzen measurement runner. |
 
@@ -70,7 +70,7 @@ For exact path responsibilities, artifact contents, metric definitions, and work
 
 Post-hoc inspection of the prior multi-workload logs found that the historical redstone setup failed: every observer placement returned “That position is not loaded.” Those rows measured the tick sprint without the intended redstone circuit. The villager scenario logged 36 successful summons, but its subsequent spread selector matched no entities; the fixed grid of summon coordinates was already populated. The current matrices force-load the redstone placement area, remove the ineffective spread command, and assert setup acknowledgement counts. A new automatic work-equivalence audit is attached to benchmark artifacts.
 
-The reliability dispatcher is `scripts/dispatch-reliability-study.py`; it uses the user's local authenticated GitHub CLI session. It does not bypass the approval gate.
+The standard campaign launcher is `scripts/dispatch-benchmark.py`; it defaults to a six-block corrected redstone retest. The reliability dispatcher is `scripts/dispatch-reliability-study.py`. Both use the local authenticated GitHub CLI session and do not bypass the approval gate.
 
 
 1. Run the 108-observation reliability study with JFR disabled; inspect uncertainty-versus-cost curves and raw records.
