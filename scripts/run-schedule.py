@@ -65,6 +65,29 @@ def write_failure_record(path, run, plan, started_at, started, error):
     })
     if not isinstance(record.get("metrics"), dict):
         record["metrics"] = {}
+
+    # Preserve intended workload inputs on failed setup/measurement attempts so
+    # the post-run work-equivalence audit can explain what was not completed.
+    matrix_path = os.environ.get("MCRT_MATRIX")
+    if matrix_path:
+        try:
+            matrix = json.loads(Path(matrix_path).read_text(encoding="utf-8"))
+            scenario = next(
+                (item for item in matrix.get("scenarios", []) if item.get("id") == scenario_for_run(run, plan)),
+                None,
+            )
+            if scenario:
+                record["workload_parameters"] = scenario.get("parameters", {})
+                record["benchmark_commands"] = scenario.get("benchmark_commands") or [
+                    scenario.get("benchmark_command")
+                ]
+                record["work_metric_expectations"] = scenario.get("work_metric_expectations", {})
+        except (OSError, json.JSONDecodeError, AttributeError, TypeError):
+            pass
+    log_path = path.with_suffix(".server.log")
+    if log_path.is_file():
+        record["server_log"] = str(log_path)
+
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
 
 
