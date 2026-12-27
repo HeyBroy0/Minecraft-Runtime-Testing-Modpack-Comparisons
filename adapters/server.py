@@ -543,6 +543,14 @@ def main():
                 metrics["chunks_requested"] = int(parameters["chunks_requested"])
 
         work_checks = []
+        if isinstance(synthetic_ticks, int) and synthetic_ticks > 0:
+            work_checks.append({
+                "metric": "synthetic_ticks_completed",
+                "parameter": "synthetic_ticks",
+                "expected": synthetic_ticks,
+                "actual": metrics.get("synthetic_ticks_completed"),
+                "passed": metrics.get("synthetic_ticks_completed") == synthetic_ticks,
+            })
         for metric_name, parameter_name in scenario.get("work_metric_expectations", {}).items():
             expected = parameters.get(parameter_name)
             actual = metrics.get(metric_name)
