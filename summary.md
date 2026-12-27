@@ -1,8 +1,10 @@
 # Consolidated Project Status and Reference Index
 
-**Status date:** 2026-12-26  
+**Status checked:** 2026-12-27 UTC  
 **Canonical branch:** main  
-**Purpose:** current project snapshot and navigation. For default AI context, start with [Information.md](Information.md); load detailed references only when the task requires them.
+**Purpose:** detailed progress, evidence, and backlog. For default AI context, start with [Information.md](Information.md); load this file only for progress or evidence tasks.
+
+**Latest activity:** reliability-study run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) is in progress. The latest main-branch validation [52059615805](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed.
 
 ## Executive status
 
@@ -10,16 +12,16 @@ The repository has progressed from a schedule/adapter scaffold to a working GitH
 
 **Campaign execution evidence:** four three-arm campaigns completed, with 90 observations carrying the legacy adapter-valid flag: two tick-sprint campaigns (9 observations each) and two four-workload campaigns (36 observations each). A post-hoc log audit found all historical redstone placements failed because their positions were not loaded; those 18 redstone rows did not perform the intended workload and are not valid redstone evidence. The legacy villager runs did summon 36 villagers each, but their spread selector returned no entities (the summons were already at fixed grid positions). The updated harness validates setup counts before marking new observations valid. Campaigns ran on different hosted CPU models, so compare each candidate only against its own campaign baseline.
 
-**Important pending work:** re-run the corrected redstone workload and the 108-observation sprint-length/block-count reliability study. The network harness is a design document, not an implementation. The project does not yet measure client rendering, integrated-server behavior, real-client networking, or local Ryzen performance.
+**Current activity:** reliability-study run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) is in progress; its result is not yet available. The corrected redstone retest is not present in the latest reviewed Actions runs. The network harness remains a design document, not an implementation. Client rendering, integrated-server behavior, real-client networking, and local Ryzen performance are not yet measured.
 
 ## Completed campaign record
 
 | Comparison | Scope | Planned / valid | Actions run and report |
 |---|---|---:|---|
-| Baseline vs Lithium vs Gluon | Tick-sprint; 3 blocks | 9 / 9 | [52017690611](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017690611) · [results](docs/benchmark-results-2026-12-26.md) |
-| Baseline-suite vs server suite vs Gluon | Tick-sprint; 3 blocks | 9 / 9 | [52017694546](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017694546) · [results](docs/benchmark-results-2026-12-26.md) |
-| Baseline vs Lithium vs Gluon | Tick-sprint, entity AI, redstone clock, chunk generation; 3 blocks | 36 / 36 | [52021082895](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895) · [results](docs/benchmark-results-2026-12-26-multi-workload.md) |
-| Baseline-suite vs server suite vs Gluon | Tick-sprint, entity AI, redstone clock, chunk generation; 3 blocks | 36 / 36 | [52021085575](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575) · [results](docs/benchmark-results-2026-12-26-multi-workload.md) |
+| Baseline vs Lithium vs Gluon | Tick-sprint; 3 blocks | 9 / 9 | [52017690611](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017690611) · [results](results/benchmark-results-2026-12-26.md) |
+| Baseline-suite vs server suite vs Gluon | Tick-sprint; 3 blocks | 9 / 9 | [52017694546](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017694546) · [results](results/benchmark-results-2026-12-26.md) |
+| Baseline vs Lithium vs Gluon | Tick-sprint, entity AI, redstone clock, chunk generation; 3 blocks | 36 / 36 | [52021082895](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895) · [results](results/benchmark-results-2026-12-26-multi-workload.md) |
+| Baseline-suite vs server suite vs Gluon | Tick-sprint, entity AI, redstone clock, chunk generation; 3 blocks | 36 / 36 | [52021085575](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575) · [results](results/benchmark-results-2026-12-26-multi-workload.md) |
 
 The detailed reports contain per-block changes, per-configuration statistics, workload definitions, runner context, and raw-artifact links. Three blocks per workload are preliminary evidence; entity-AI and some baseline measurements are notably variable. Do not turn these campaigns into a universal mod ranking or compare their absolute timings across different host CPUs.
 
@@ -35,19 +37,22 @@ The detailed reports contain per-block changes, per-configuration statistics, wo
 | Analysis and reporting | Valid/invalid counts, medians, mean/SD/MAD/range, paired block differences, optional timing estimates, Markdown report. |
 | Profiling | Optional JFR diagnostics; disabled by default for primary comparisons. |
 | Validation | Python compilation, matrix validation, sample scheduling, and unittest suite run by GitHub Actions. |
-| Benchmark dispatch | Local GitHub CLI campaign launcher added; defaults to six-block corrected redstone retest and can select any workload subset. |\n| Reliability study | Workflow, local GitHub CLI dispatcher, artifact collection, and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; execution pending. |
+| Benchmark dispatch | Local GitHub CLI campaign launcher added; defaults to six-block corrected redstone retest and can select any workload subset. |
+| Reliability study | Workflow, local GitHub CLI dispatcher, artifact collection, and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) currently in progress. |
 | Real-client networking | Contract and protocol design only; driver is not bundled or implemented. |
 | Client/integrated/local testing | Future scope; no established renderer or Ryzen measurement runner. |
 
 ## Execution and data locations
 
+Latest main validation [run #162](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed after the AI-dispatch workflow was merged. The reliability benchmark run above is still active; do not report its output as measured.
+
 - Recommended build-and-benchmark workflow: .github/workflows/build-and-benchmark-server.yml.
 - Legacy archive-based workflow: .github/workflows/benchmark-server.yml. The checked-in archive matrix is a template with placeholder URLs/checksums and is not ready for an actual archive campaign.
 - Reliability workflow: .github/workflows/reliability-study.yml.
 - Validation workflow: .github/workflows/validate.yml.
-- Campaign output is generated at runtime under results/ and build/server-packs/ on the ephemeral runner. No raw results directory is committed.
+- Runtime output is generated under results/ and build/server-packs/ on the ephemeral runner. This repository's results/ folder stores curated Markdown reports; raw run bundles remain Actions artifacts.
 - Actions artifacts retain schedules, raw JSON, logs, host fingerprint, analysis, work-equivalence reports, optional JFR, and build metadata for 90 days. Pack binaries and generated worlds are not uploaded.
-- The pack builder's approval gate requires MCRT_GUARDIAN_EULA_APPROVED=true after a parent/legal guardian has reviewed and approved the current EULA on the minor's behalf. See [the approval guide](docs/parent-guardian-approval.md).
+- Every benchmark workflow checks the live MCRT_GUARDIAN_EULA_APPROVED=true repository variable on each run, after a parent/legal guardian has reviewed the applicable terms and authorized the activity. See [the approval guide](docs/parent-guardian-approval.md).
 
 For exact path responsibilities, artifact contents, metric definitions, and workflow behavior, use [Agent implementation reference](docs/agent-implementation-reference.md).
 
@@ -58,8 +63,8 @@ For exact path responsibilities, artifact contents, metric definitions, and work
 | Randomization, pairing, validity, statistics | [Benchmark protocol](docs/benchmark-protocol.md) |
 | Workload selector, four scenarios, telemetry, JFR, reliability experiment | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
 | Exact candidate pins and Gluon replacement scope | [Gluon comparison scope](docs/gluon-comparison-scope.md) |
-| Four-workload measured results | [Multi-workload results](docs/benchmark-results-2026-12-26-multi-workload.md) |
-| Initial tick-sprint campaign results | [Tick-sprint results](docs/benchmark-results-2026-12-26.md) |
+| Four-workload measured results | [Multi-workload results](results/benchmark-results-2026-12-26-multi-workload.md) |
+| Initial tick-sprint campaign results | [Tick-sprint results](results/benchmark-results-2026-12-26.md) |
 | Mod pack inventory and research candidates | [Mod inventory](docs/mod-inventory.md) |
 | Future workloads, local machine, client/integrated/server scope | [Future testing scope](docs/future-testing-scope.md) |
 | Real-client protocol-aware network driver contract | [Network benchmark harness](docs/network-benchmark-harness.md) |
