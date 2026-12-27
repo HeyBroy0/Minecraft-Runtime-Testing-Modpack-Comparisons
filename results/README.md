@@ -1,11 +1,11 @@
 # Benchmark results
 
-This folder stores curated, versioned reports. Detailed methods live in `docs/`; raw observations and logs remain in GitHub Actions artifacts.
+This folder stores curated, versioned reports and measurement history. Detailed methods live in `docs/`; raw observations and logs remain in GitHub Actions artifacts.
 
 ## Latest analyses
 
-- [Runner drift, workload equivalence, and thread-scaling analysis](runner-drift-and-workload-analysis-2026-12-27.md) — completed 396-run tick-sprint, entity-AI, and chunk-generation artifacts; corrected redstone failure diagnosis; common-mode block trend; runner CPU utilization and thread-scaling design.
-- [Mod variability screen](mod-variability-screen-2026-12-27.md) — tick-sprint, entity-AI, and chunk-generation each completed 396/396 declared checks.
+- [Runner drift, workload equivalence, and thread-scaling analysis](runner-drift-and-workload-analysis-2026-12-27.md) — completed tick-sprint, entity-AI, and chunk-generation evidence; corrected redstone failure diagnosis; common-mode block trend; runner CPU utilization and thread-scaling design.
+- [Mod variability screen](mod-variability-screen-2026-12-27.md) — detailed tick-sprint and entity-AI variability analysis. The separate runner/workload report contains the chunk-generation analysis.
 - [Redstone setup failure diagnosis](redstone-setup-failure-2026-12-27.md) — historical matcher failure and later fixed-window acknowledgement race.
 
 ## Corrected redstone acknowledgement smoke test
