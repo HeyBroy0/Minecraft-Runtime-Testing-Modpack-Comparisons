@@ -52,6 +52,29 @@ class ReliabilityStudyTests(unittest.TestCase):
         self.assertEqual(expanded["scenarios"][1]["parameters"]["synthetic_ticks"], 50000)
         self.assertEqual(matrix["scenarios"][0]["benchmark_commands"][1], "/tick sprint 10000")
 
+    def test_worker_time_sums_every_configuration_in_block(self):
+        records = [
+            {"tick_count": 10000, "block": 1, "config_id": "baseline", "value": 20.0,
+             "ticks_per_cpu_second": 1000.0, "wall_seconds": 2.0, "cpu_seconds": 1.0,
+             "runner_wall_seconds": 10.0, "full_process_cpu_seconds": 8.0},
+            {"tick_count": 10000, "block": 1, "config_id": "candidate-a", "value": 19.0,
+             "ticks_per_cpu_second": 1100.0, "wall_seconds": 2.0, "cpu_seconds": 1.0,
+             "runner_wall_seconds": 20.0, "full_process_cpu_seconds": 9.0},
+            {"tick_count": 10000, "block": 1, "config_id": "candidate-b", "value": 18.0,
+             "ticks_per_cpu_second": 1200.0, "wall_seconds": 2.0, "cpu_seconds": 1.0,
+             "runner_wall_seconds": 30.0, "full_process_cpu_seconds": 10.0},
+        ]
+        paired = reliability.paired_observations(records, "baseline")[10000]
+        self.assertEqual(len(paired["observations"]), 2)
+        self.assertEqual(
+            paired["observations"][0]["all_configuration_block_worker_wall_seconds"],
+            60.0,
+        )
+        self.assertEqual(
+            paired["observations"][0]["all_configuration_block_process_cpu_seconds"],
+            27.0,
+        )
+
     def test_reliability_analysis_separates_tick_length_from_blocks(self):
         rows = []
         values = {
@@ -90,7 +113,7 @@ class ReliabilityStudyTests(unittest.TestCase):
         )
         self.assertEqual(
             report["fixed_block_count_comparison_across_tick_lengths"][0][
-                "paired_worker_wall_seconds_total"
+                "campaign_workload_worker_wall_seconds_total"
             ],
             78.0,
         )
