@@ -14,6 +14,48 @@ RUN_SCHEDULE_SPEC.loader.exec_module(run_schedule)
 
 
 class RunScheduleTests(unittest.TestCase):
+
+    def test_time_budget_skips_unstarted_runs_and_writes_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            schedule = root / "schedule.json"
+            schedule.write_text(
+                json.dumps({
+                    "seed": 7,
+                    "scenario_id": "smoke",
+                    "configuration_ids": ["baseline"],
+                    "workload_ids": ["smoke"],
+                    "runs": [
+                        {"run_id": "r0001", "config_id": "baseline", "block": 1, "position_in_block": 1},
+                        {"run_id": "r0002", "config_id": "baseline", "block": 2, "position_in_block": 1},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            output = root / "results"
+            with patch(
+                "sys.argv",
+                [
+                    "run-schedule.py",
+                    "--schedule", str(schedule),
+                    "--adapter", f"{sys.executable} -c pass",
+                    "--output-dir", str(output),
+                    "--stop-starting-at-epoch", "1",
+                ],
+            ):
+                run_schedule.main()
+
+            summary = json.loads((output / "execution-summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["planned_runs"], 2)
+            self.assertEqual(summary["attempted_runs"], 0)
+            self.assertEqual(summary["successful_runs"], 0)
+            self.assertEqual(summary["failed_runs"], 0)
+            self.assertEqual(summary["skipped_runs"], 2)
+            self.assertTrue(summary["stopped_early"])
+            self.assertEqual(summary["next_run_id"], "r0001")
+            self.assertEqual(summary["skipped_run_ids"], ["r0001", "r0002"])
+            self.assertTrue((output / "host-info.json").is_file())
+
     def test_failed_adapter_is_saved_as_an_invalid_run_with_work_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
