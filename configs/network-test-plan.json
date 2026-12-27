@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "status": "design-only; current harness has no real Minecraft client driver",
+  "topology": "dedicated server and protocol-aware client driver on the same four-vCPU Actions runner; loopback-only synthetic networking",
+  "client_levels": [1, 5, 10],
+  "comparison_groups": [
+    "fabric-server-baseline",
+    "one-network-candidate-after-exact-version-compatibility-is-verified"
+  ],
+  "paired_blocks_per_level": 8,
+  "configurations_per_block": 2,
+  "observations_per_level": 16,
+  "total_observations": 48,
+  "separate_workflow_per_client_level": true,
+  "parameters": {
+    "join_ramp_seconds_per_client": 5,
+    "join_timeout_seconds": 60,
+    "warmup_seconds": 300,
+    "warmup_window_seconds": 30,
+    "warmup_stable_windows_required": 3,
+    "warmup_throughput_tolerance_fraction": 0.05,
+    "measurement_seconds": 180,
+    "jfr_enabled": false,
+    "packet_capture_enabled": false
+  },
+  "client_action_mix": [
+    {
+      "id": "movement",
+      "schedule": "repeat a deterministic short movement path every 10 seconds",
+      "required_counter": "movement_sequences_completed"
+    },
+    {
+      "id": "inventory",
+      "schedule": "open and close the inventory once every 30 seconds",
+      "required_counter": "inventory_cycles_completed"
+    },
+    {
+      "id": "block_interaction",
+      "schedule": "interact with a deterministic fixture once every 15 seconds",
+      "required_counter": "block_interactions_completed"
+    }
+  ],
+  "required_metrics": [
+    "successful_joins",
+    "join_time_p50_seconds",
+    "join_time_p95_seconds",
+    "rtt_sample_count",
+    "rtt_p50_ms",
+    "rtt_p95_ms",
+    "rtt_p99_ms",
+    "rtt_max_ms",
+    "packets_in_per_second",
+    "packets_out_per_second",
+    "payload_bytes_in_per_second",
+    "payload_bytes_out_per_second",
+    "unexpected_disconnects",
+    "client_event_loop_lag_p95_ms",
+    "client_driver_cpu_seconds",
+    "server_cpu_seconds",
+    "server_peak_rss_bytes",
+    "server_mspt_p50",
+    "server_mspt_p95",
+    "actions_expected",
+    "actions_completed"
+  ],
+  "validity_rules": [
+    "every client reaches the Minecraft play state",
+    "all clients complete the same deterministic action schedule",
+    "no unexpected disconnects",
+    "RTT is measured from protocol-level keepalive request/response samples",
+    "aggregate and per-client percentiles are finite and monotonic",
+    "server and client CPU are recorded separately",
+    "randomized blocks, not packets or RTT samples, are the independent statistical unit"
+  ],
+  "interpretation_limits": [
+    "This is loopback load, not internet latency or geographically distributed networking.",
+    "The client driver shares the four-vCPU runner with the server; report both CPU budgets and host pressure.",
+    "Do not claim network-mod improvements until the candidate is pinned and the client driver completes real login/configuration/play sessions.",
+    "Do not use a TCP-only load generator as a Minecraft client."
+  ]
+}
