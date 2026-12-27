@@ -162,7 +162,7 @@
       "setup_output_checks": [
         {
           "metric_name": "observer_blocks_placed_confirmed",
-          "pattern": "Block placed",
+          "pattern": "(?:Block placed|Changed the block at)",
           "expected_count": 24
         }
       ],
