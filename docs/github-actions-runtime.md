@@ -4,12 +4,12 @@
 
 ## Verified limits for this repository
 
-- Standard GitHub-hosted runners, including ubuntu-24.04, are free for public repositories; they do not consume monthly included Actions minutes.
+- Standard GitHub-hosted runners, including ubuntu-24.04, are free and unlimited for public repositories in terms of compute billing; they do not consume monthly included Actions minutes. Larger runners are billed separately.
 - Maximum GitHub-hosted job execution: **6 hours**. The workflow-run limit is separate: **35 days**.
 - GitHub Free currently allows **20 concurrent standard jobs** and **500 MB Actions + Packages storage**. Public artifacts may be retained for up to **90 days**.
 - All three workflows intentionally remain timeout-minutes: 360. Do not raise or bypass this job limit.
 
-Sources: [GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions), [usage limits](https://docs.github.com/en/actions/reference/limits), [GitHub-hosted runner limits](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [artifact retention](https://docs.github.com/en/actions/using-workflows/storing-workflow-data-as-artifacts#configuring-a-custom-artifact-retention-period).
+Sources: [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Actions limits and concurrency](https://docs.github.com/en/actions/reference/limits), [workflow syntax and runner classes](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [public artifact/log retention](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
 
 ## Reliability-workflow budget
 
