@@ -108,7 +108,15 @@ def main():
     parser.add_argument("--adapter", required=True, help="Adapter command, e.g. python adapters/server.py")
     parser.add_argument("--output-dir", default="results/raw")
     parser.add_argument("--timeout", type=int, default=2400)
+    parser.add_argument(
+        "--stop-starting-at-epoch", type=float, default=None,
+        help="Finish the current server run, then skip unstarted runs at/after this Unix epoch.",
+    )
     args = parser.parse_args()
+    if args.timeout < 1:
+        parser.error("--timeout must be positive.")
+    if args.stop_starting_at_epoch is not None and not math.isfinite(args.stop_starting_at_epoch):
+        parser.error("--stop-starting-at-epoch must be a finite Unix timestamp.")
 
     campaign_started_at = utc_now()
     campaign_started = time.monotonic()
@@ -132,10 +140,68 @@ def main():
     )
     (output_dir / "host-info.json").write_text(host.stdout, encoding="utf-8")
     failures = []
+    successful_run_ids = []
+    attempted_run_ids = []
     duration_by_workload = defaultdict(list)
     workload_counts = defaultdict(int)
 
-    for run in plan["runs"]:
+    def save_execution_summary(skipped_runs=None, stopped_early=False):
+        skipped_runs = skipped_runs or []
+        total_elapsed = time.monotonic() - campaign_started
+        run_durations = [value for values in duration_by_workload.values() for value in values]
+        summary = {
+            "seed": plan["seed"],
+            "scenario_id": plan.get("scenario_id", "all"),
+            "workload_ids": plan.get("workload_ids", [plan.get("scenario_id", "all")]),
+            "started_at": campaign_started_at,
+            "updated_at": utc_now(),
+            "elapsed_seconds": round(total_elapsed, 6),
+            "planned_runs": len(plan["runs"]),
+            "attempted_runs": len(attempted_run_ids),
+            "successful_runs": len(successful_run_ids),
+            "failed_runs": len(failures),
+            "skipped_runs": len(skipped_runs),
+            "stopped_early": bool(stopped_early),
+            "stop_starting_at_epoch": args.stop_starting_at_epoch,
+            "next_run_id": skipped_runs[0].get("run_id") if skipped_runs else None,
+            "skipped_run_ids": [str(row.get("run_id")) for row in skipped_runs],
+            "configuration_count": len(plan.get("configuration_ids", [])),
+            "workload_count": len(plan.get("workload_ids", [plan.get("scenario_id", "all")])),
+            "repetitions": plan.get("repetitions"),
+            "runs_per_block": (
+                len(plan.get("configuration_ids", []))
+                * len(plan.get("workload_ids", [plan.get("scenario_id", "all")]))
+            ),
+            "run_duration_summary": summarize_durations(run_durations),
+            "workload_run_counts": dict(sorted(workload_counts.items())),
+            "workload_duration_summaries": {
+                workload: summarize_durations(values)
+                for workload, values in sorted(duration_by_workload.items())
+            },
+            "successful_run_ids": list(successful_run_ids),
+            "attempted_run_ids": list(attempted_run_ids),
+            "failures": list(failures),
+        }
+        target = output_dir / "execution-summary.json"
+        temporary = target.with_suffix(".json.tmp")
+        temporary.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, target)
+
+    stopped_early = False
+    skipped_runs = []
+    for run_index, run in enumerate(plan["runs"]):
+        if (
+            args.stop_starting_at_epoch is not None
+            and time.time() >= args.stop_starting_at_epoch
+        ):
+            stopped_early = True
+            skipped_runs = plan["runs"][run_index:]
+            print(
+                f"Time budget reached; finishing after {len(attempted_run_ids)} attempts "
+                f"and skipping {len(skipped_runs)} unstarted runs.",
+                flush=True,
+            )
+            break
         if not isinstance(run, dict):
             raise SystemExit("Every scheduled run must be an object.")
         for key in ("run_id", "config_id", "block", "position_in_block"):
@@ -148,6 +214,7 @@ def main():
             raise SystemExit(f"Refusing to overwrite existing result: {expected}")
         started_at = utc_now()
         started = time.monotonic()
+        attempted_run_ids.append(run_id)
         env = os.environ.copy()
         env.update({
             "MCRT_RUN_ID": run_id,
@@ -195,6 +262,7 @@ def main():
                 "valid": True,
             })
             expected.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            successful_run_ids.append(run_id)
             duration_by_workload[workload_id].append(elapsed)
             workload_counts[workload_id] += 1
         except Exception as exc:
@@ -210,40 +278,15 @@ def main():
             print(f"FAILED {run_id}: {exc}", file=sys.stderr, flush=True)
             write_failure_record(expected, run, plan, started_at, started, exc)
             # Continue so one transient failure does not erase later observations.
+        # Atomically checkpoint after every attempted observation.
+        save_execution_summary()
 
-    total_elapsed = time.monotonic() - campaign_started
-    run_durations = [value for values in duration_by_workload.values() for value in values]
-    summary = {
-        "seed": plan["seed"],
-        "scenario_id": plan.get("scenario_id", "all"),
-        "workload_ids": plan.get("workload_ids", [plan.get("scenario_id", "all")]),
-        "started_at": campaign_started_at,
-        "finished_at": utc_now(),
-        "elapsed_seconds": round(total_elapsed, 6),
-        "planned_runs": len(plan["runs"]),
-        "successful_runs": len(plan["runs"]) - len(failures),
-        "failed_runs": len(failures),
-        "configuration_count": len(plan.get("configuration_ids", [])),
-        "workload_count": len(plan.get("workload_ids", [plan.get("scenario_id", "all")])),
-        "repetitions": plan.get("repetitions"),
-        "runs_per_block": (
-            len(plan.get("configuration_ids", []))
-            * len(plan.get("workload_ids", [plan.get("scenario_id", "all")]))
-        ),
-        "run_duration_summary": summarize_durations(run_durations),
-        "workload_run_counts": dict(sorted(workload_counts.items())),
-        "workload_duration_summaries": {
-            workload: summarize_durations(values)
-            for workload, values in sorted(duration_by_workload.items())
-        },
-        "failures": failures,
-    }
-    (output_dir / "execution-summary.json").write_text(
-        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
-    )
+    save_execution_summary(skipped_runs=skipped_runs, stopped_early=stopped_early)
+    summary = json.loads((output_dir / "execution-summary.json").read_text(encoding="utf-8"))
     print(
-        f"Campaign execution: {total_elapsed:.3f}s; "
-        f"{summary['successful_runs']}/{summary['planned_runs']} successful.",
+        f"Campaign execution: {summary['elapsed_seconds']:.3f}s; "
+        f"{summary['successful_runs']}/{summary['attempted_runs']} attempted successful; "
+        f"{summary['skipped_runs']} skipped.",
         flush=True,
     )
     if failures:
