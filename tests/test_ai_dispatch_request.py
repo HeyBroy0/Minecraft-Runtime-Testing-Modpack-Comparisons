@@ -44,6 +44,21 @@ class AiDispatchRequestTests(unittest.TestCase):
         self.assertEqual(env["MCRT_ENABLE_JFR"], "false")
         self.assertEqual(env["MCRT_BUILD_CONFIG"], "configs/server-build-gluon.json")
 
+
+    def test_mod_variability_sweep_selects_individual_mod_build_config(self):
+        path = self.write_request({
+            "workflow": "reliability-study", "campaign": "mod-variability-sweep",
+            "scenario": "redstone-clock", "tick_counts": "50000,10000,25000",
+            "repetitions": 8, "seed": 2026122703, "world_seed": "20261228",
+            "enable_jfr": False,
+        })
+        request = dispatcher.load_request(path, "reliability-study")
+        env = dispatcher.environment_for(request)
+        self.assertEqual(request["tick_counts"], "10000,25000,50000")
+        self.assertEqual(env["MCRT_BUILD_CONFIG"], "configs/server-build-mod-variability.json")
+        self.assertEqual(env["MCRT_TEMPLATE_MATRIX"], "configs/server-matrix-suite.json")
+        self.assertEqual(env["MCRT_ENABLE_JFR"], "false")
+
     def test_exact_field_set_and_workflow_kind_are_required(self):
         payload = {
             "workflow": "multi-workload", "campaign": "lithium-vs-gluon",
