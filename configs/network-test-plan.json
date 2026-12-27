@@ -85,5 +85,31 @@
     "Do not claim network-mod improvements until the candidate is pinned and the client driver completes real login/configuration/play sessions.",
     "Do not use a TCP-only load generator as a Minecraft client."
   ],
-  "minimum_rtt_samples_per_client": 10
+  "minimum_rtt_samples_per_client": 10,
+  "driver_status": "blocked-no-protocol-aware-minecraft-client-implementation",
+  "driver_blockers": [
+    "Minecraft status handshake, login encryption/compression and play-state negotiation are not implemented",
+    "protocol keepalive request/response RTT sampling is not implemented",
+    "deterministic movement, inventory and block-interaction packet execution is not implemented",
+    "client startup, connection lifecycle, telemetry and graceful disconnect are not integrated"
+  ],
+  "driver_requirements": {
+    "client_levels": [
+      1,
+      5,
+      10
+    ],
+    "minimum_rtt_samples_per_client": 10,
+    "required_phases": [
+      "startup",
+      "status_handshake",
+      "login",
+      "play_state",
+      "workload",
+      "telemetry",
+      "graceful_shutdown"
+    ],
+    "rtt_source": "protocol-level Minecraft keepalive request/response only",
+    "forbidden_substitute": "TCP connection-only load generator"
+  }
 }

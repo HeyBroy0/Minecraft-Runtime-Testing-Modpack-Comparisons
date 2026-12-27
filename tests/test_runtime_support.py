@@ -41,6 +41,7 @@ def overlay_fixture(root, version="0.2.6-hotfix+alpha-26.3"):
             "maxThreads": 3,
             "disabled": False,
             "enableAsyncSpawn": False,
+            "enableAsyncRandomTicks": False,
         },
         "worker_setting": "maxThreads",
         "worker_count": 3,
