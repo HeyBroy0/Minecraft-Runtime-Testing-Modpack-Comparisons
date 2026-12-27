@@ -11,6 +11,31 @@ from adapters import server
 
 
 class ServerAdapterTests(unittest.TestCase):
+    @unittest.skipUnless(Path("/proc").is_dir(), "Linux procfs is required")
+    def test_process_snapshot_includes_process_tree_counters(self):
+        snapshot = server.read_process_snapshot(os.getpid())
+        self.assertIsNotNone(snapshot)
+        self.assertGreaterEqual(snapshot["process_count"], 1)
+        self.assertGreaterEqual(snapshot["cpu_seconds"], 0)
+        self.assertGreaterEqual(snapshot["minor_page_faults"], 0)
+        self.assertGreaterEqual(snapshot["thread_count"], 1)
+        self.assertGreaterEqual(snapshot["rss_bytes"], 0)
+
+    def test_persisted_chunk_counter_counts_terrain_region_slots_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            terrain = root / "world" / "region"
+            poi = root / "world" / "poi"
+            terrain.mkdir(parents=True)
+            poi.mkdir(parents=True)
+            header = bytearray(4096)
+            header[0:3] = (2).to_bytes(3, "big")
+            header[4:7] = (3).to_bytes(3, "big")
+            (terrain / "r.0.0.mca").write_bytes(header)
+            # These are separate per-chunk data tables, not additional chunks.
+            (poi / "r.0.0.mca").write_bytes(header)
+            self.assertEqual(server.count_persisted_region_chunks(root), 2)
+
     def test_end_to_end_with_fake_console_server(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
