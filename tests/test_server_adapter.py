@@ -93,8 +93,16 @@ class ServerAdapterTests(unittest.TestCase):
                 }],
                 "scenarios": [{
                     "id": "smoke",
-                    "setup_commands": [],
-                    "setup_wait_seconds": 0,
+                    "setup_commands": ["prepare"],
+                    "setup_wait_seconds": 0.2,
+                    "setup_output_checks": [{
+                        "metric_name": "test_entities_confirmed",
+                        "pattern": "Prepared one synthetic entity",
+                        "expected_count": 1
+                    }],
+                    "work_metric_expectations": {
+                        "test_entities_confirmed": "entity_count"
+                    },
                     "benchmark_command": "bench",
                     "measurement_timeout_seconds": 10,
                     "metric_patterns": {
@@ -108,7 +116,7 @@ class ServerAdapterTests(unittest.TestCase):
                             "scale": 1000.0
                         }
                     },
-                    "parameters": {"synthetic_ticks": 1000}
+                    "parameters": {"synthetic_ticks": 1000, "entity_count": 1}
                 }]
             }
             matrix_path = root / "matrix.json"
@@ -138,6 +146,9 @@ class ServerAdapterTests(unittest.TestCase):
             self.assertIn("benchmark_process_cpu_seconds", result["metrics"])
             self.assertIn("benchmark_process_minor_page_faults", result["metrics"])
             self.assertEqual(result["metrics"]["synthetic_ticks_completed"], 1000)
+            self.assertEqual(result["metrics"]["test_entities_confirmed"], 1)
+            self.assertEqual(result["metrics"]["work_checks_passed"], 1)
+            self.assertTrue(result["metrics"]["work_checks"][0]["passed"])
             self.assertGreater(result["metrics"]["synthetic_ticks_per_wall_second"], 0)
             self.assertGreater(result["metrics"]["server_process_peak_rss_bytes"], 0)
             self.assertTrue(result["valid"])
