@@ -35,7 +35,7 @@
       "id": "entity-ai",
       "domain": "server-tick",
       "workload_type": "entity-ai",
-      "description": "36 persistent villagers spread across a fixed 24-block radius; measure server tick throughput while their AI and entity logic execute.",
+      "description": "36 persistent villagers on a fixed 6×6 coordinate grid near spawn; verify all 36 summons succeeded, then measure server behavior for the requested synthetic ticks.",
       "setup_commands": [
         "/gamerule doMobSpawning false",
         "/gamerule doDaylightCycle false",
@@ -75,8 +75,7 @@
         "/summon minecraft:villager -1 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
         "/summon minecraft:villager 2 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
         "/summon minecraft:villager 5 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
-        "/summon minecraft:villager 8 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
-        "/spreadplayers 0 0 2 24 false @e[type=minecraft:villager,tag=mcrt_entity_load]"
+        "/summon minecraft:villager 8 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}"
       ],
       "setup_wait_seconds": 3,
       "benchmark_command": "/tick sprint 10000",
@@ -94,16 +93,28 @@
       },
       "parameters": {
         "villager_count": 36,
-        "spread_radius_blocks": 24,
-        "synthetic_ticks": 10000
+        "spread_radius_blocks": 16,
+        "synthetic_ticks": 10000,
+        "grid_width": 6
+      },
+      "setup_output_checks": [
+        {
+          "metric_name": "villagers_summoned_confirmed",
+          "pattern": "Summoned new Villager",
+          "expected_count": 36
+        }
+      ],
+      "work_metric_expectations": {
+        "villagers_summoned_confirmed": "villager_count"
       }
     },
     {
       "id": "redstone-clock",
       "domain": "server-tick",
       "workload_type": "redstone",
-      "description": "Twelve independent pairs of adjacent observers facing each other, forming continuously cycling observer clocks during the tick sprint.",
+      "description": "Twelve independent pairs of opposing observers (24 total), placed only after their full 5×5 chunk area is force-loaded; verify all 24 placements succeeded.",
       "setup_commands": [
+        "/forceload add -32 -32 32 32",
         "/setblock -18 80 0 minecraft:observer[facing=east]",
         "/setblock -17 80 0 minecraft:observer[facing=west]",
         "/setblock -15 80 0 minecraft:observer[facing=east]",
@@ -147,6 +158,19 @@
         "observer_clock_pairs": 12,
         "observer_count": 24,
         "synthetic_ticks": 10000
+      },
+      "setup_output_checks": [
+        {
+          "metric_name": "observer_blocks_placed_confirmed",
+          "pattern": "Block placed",
+          "expected_count": 24
+        }
+      ],
+      "setup_forbidden_patterns": [
+        "That position is not loaded"
+      ],
+      "work_metric_expectations": {
+        "observer_blocks_placed_confirmed": "observer_count"
       }
     },
     {
@@ -166,7 +190,8 @@
       "measurement_timeout_seconds": 1800,
       "metric_patterns": {
         "ticks_per_second": "Sprint completed with (?P<value>[0-9.]+) ticks per second, or [0-9.]+ ms per tick",
-        "server_reported_mspt_rounded": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+        "server_reported_mspt_rounded": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick",
+        "chunks_force_loaded": "Marked (?P<value>[0-9]+) chunks in "
       },
       "derived_metrics": {
         "average_mspt": {
@@ -179,6 +204,9 @@
         "chunks_requested": 225,
         "chunk_grid_width": 15,
         "synthetic_ticks": 10000
+      },
+      "work_metric_expectations": {
+        "chunks_force_loaded": "chunks_requested"
       }
     }
   ],
