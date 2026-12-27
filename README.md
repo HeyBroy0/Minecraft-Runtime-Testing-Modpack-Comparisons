@@ -122,6 +122,21 @@ The baseline in both campaigns has the pinned Fabric API as a common dependency 
 
 The matrix now includes four selectable server workloads: tick-sprint, villager/entity AI, observer-clock redstone, and forced chunk generation. Select `all` or a comma-separated workload list; see [multi-workload benchmark protocol](docs/multi-workload-benchmarks.md). The batch deliberately excludes real-client networking until a protocol-aware client harness exists.
 
+## Run a corrected workload campaign
+
+Install [GitHub CLI](https://cli.github.com/), authenticate with `gh auth login` using an account with Actions write access, and from a clone of this repository run:
+
+```bash
+python scripts/dispatch-benchmark.py \
+  --campaign lithium-vs-gluon \
+  --workloads redstone-clock \
+  --repetitions 6 \
+  --seed 20261229 \
+  --world-seed 20261229
+```
+
+This defaults to a six-block corrected redstone retest. The launcher dispatches the approved workflow, watches it, downloads artifacts (including failure diagnostics), and prints the report paths. For all workloads, pass `--workloads all`; for a subset, use comma-separated IDs. The repository's guardian EULA approval gate remains mandatory and is not changed by this tool.
+
 ## Run and audit the reliability study
 
 From a local machine with GitHub CLI installed and authenticated for this repository, run:
