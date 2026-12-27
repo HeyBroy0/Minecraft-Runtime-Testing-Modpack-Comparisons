@@ -6,7 +6,7 @@ The project is designed to compare related mod combinations on the **same physic
 
 ## Status
 
-**GitHub-only harness and reproducible Minecraft server smoke-test implemented.** The December 26, 2026 campaign completed a three-block Fabric 26.3 baseline-vs-Lithium smoke test. The first run exposed two-decimal MSPT reporting and a very narrow workload, so the analysis is explicitly preliminary. This branch adds six-decimal reporting (without claiming six-decimal instrument accuracy), raw TPS retention, startup/benchmark timing, child CPU time, peak RSS, per-block deltas, and two three-arm Gluon comparison campaigns.
+**GitHub-hosted Fabric 26.3 benchmark harness implemented and exercised.** Four three-arm campaigns completed (two 9-run tick-sprint campaigns and two 36-run multi-workload campaigns). A later audit found that historical redstone setup failed because the observer area was not loaded; those rows are not valid redstone evidence and are marked accordingly in the results report. The current harness adds setup acknowledgements, expected work-count assertions, process-tree telemetry, per-run work-equivalence reports, and an authenticated GitHub CLI helper for the guarded reliability study. The 108-run reliability study remains pending.
 
 ## Design goals
 
