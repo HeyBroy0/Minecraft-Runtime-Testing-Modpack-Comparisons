@@ -34,6 +34,11 @@ class WarmupAnalysisTests(unittest.TestCase):
         self.assertEqual(result["work_first_60_seconds"], 600.0)
         self.assertEqual(result["work_first_300_seconds"], 3000.0)
 
+    def test_unknown_schema_version_is_rejected(self):
+        warmup = stable_warmup()
+        warmup["schema_version"] = 99
+        self.assertEqual(analyze_warmup_run(warmup)["status"], "invalid_telemetry")
+
     def test_queue_growth_prevents_convergence(self):
         warmup = stable_warmup()
         for index, window in enumerate(warmup["windows"]):
