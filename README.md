@@ -122,6 +122,10 @@ The baseline in both campaigns has the pinned Fabric API as a common dependency 
 
 The matrix now includes four selectable server workloads: tick-sprint, villager/entity AI, observer-clock redstone, and forced chunk generation. Select `all` or a comma-separated workload list; see [multi-workload benchmark protocol](docs/multi-workload-benchmarks.md). The batch deliberately excludes real-client networking until a protocol-aware client harness exists.
 
+## Measurement depth and reliability study
+
+The server adapter now records benchmark-interval CPU, memory, I/O, page-fault, context-switch, and thread telemetry, plus synthetic ticks per wall-second and CPU-second. Optional Java Flight Recorder files are available for separate diagnostic runs. The manual [tick-count vs block-count reliability study](.github/workflows/reliability-study.yml) varies sprint length and randomized block count independently; see the [measurement and reliability protocol](docs/multi-workload-benchmarks.md).
+
 ## GitHub-only readiness
 
 The workflow and its Python harness are validated with automated tests and a synthetic console server. A real benchmark requires trusted baseline/candidate server archives and checksums; the default matrix is intentionally a template. See [the GitHub-only readiness guide](docs/github-only-readiness.md) for the remaining setup and prebuilt-tool evaluation.
