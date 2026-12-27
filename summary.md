@@ -58,15 +58,19 @@ Post-dispatch main validation [run #162](https://github.com/HeyBroy0/Minecraft-R
 
 For exact path responsibilities, artifact contents, metric definitions, and workflow behavior, use [Agent implementation reference](docs/agent-implementation-reference.md).
 
+**Latest reanalysis:** the completed tick-sprint, entity-AI, and chunk-generation mod screens each have 396/396 valid observations and work-equivalence checks. Chunk-work proxies were constant across all 396 observations (225 force-loaded; 1,152 newly occupied Anvil region-table entries). Entity-AI verifies 36 summons but does not yet verify positions or AI decisions. A common-mode block trend appears in 10k tick-sprint and 10k chunk-generation; see [runner/workload analysis](results/runner-drift-and-workload-analysis-2026-12-27.md). The redstone retry had 395/396 valid observations; its only invalid log contains all 24 successful placements but hit the fixed five-second acknowledgement race. A wait-for-acknowledgements and cgroup telemetry fix is in review.
+
 ## Task-scoped reference map
 
 | Topic | Canonical reference |
 |---|---|
 | Randomization, pairing, validity, statistics | [Benchmark protocol](docs/benchmark-protocol.md) |
+| Runner drift, cgroup telemetry, main-thread pressure, C2ME scaling | [Multithreaded benchmarks](docs/multithreaded-benchmarks.md) |
 | Actions billing, per-job limits, graceful stop, partial-run recovery | [GitHub Actions runtime](docs/github-actions-runtime.md) |
 | Workload selector, four scenarios, telemetry, JFR, reliability experiment | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
 | Exact candidate pins and Gluon replacement scope | [Gluon comparison scope](docs/gluon-comparison-scope.md) |
 | Four-workload measured results | [Multi-workload results](results/benchmark-results-2026-12-26-multi-workload.md) |
+| Runner drift and work-equivalence analysis | [2026-12-27 runner analysis](results/runner-drift-and-workload-analysis-2026-12-27.md) |
 | Initial tick-sprint campaign results | [Tick-sprint results](results/benchmark-results-2026-12-26.md) |
 | Mod pack inventory and research candidates | [Mod inventory](docs/mod-inventory.md) |
 | Future workloads, local machine, client/integrated/server scope | [Future testing scope](docs/future-testing-scope.md) |
