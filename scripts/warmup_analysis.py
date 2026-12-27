@@ -156,11 +156,17 @@ def derive_warmup_metrics(warmup):
         metrics["warmup_stable_throughput_per_second"] = stable["throughput_per_second"]
     elif parsed.get("status") == "not_stabilized":
         metrics["warmup_stabilized"] = 0.0
-    steady = warmup.get("steady_state_metrics") if isinstance(warmup, dict) else None
-    if isinstance(steady, dict):
-        for name, value in steady.items():
-            if isinstance(name, str) and name and _finite(value) and value >= 0:
-                metrics[f"steady_state_{name}"] = float(value)
+    if isinstance(warmup, dict):
+        post_warmup = warmup.get("post_warmup_metrics")
+        if isinstance(post_warmup, dict):
+            for name, value in post_warmup.items():
+                if isinstance(name, str) and name and _finite(value) and value >= 0:
+                    metrics[f"post_warmup_{name}"] = float(value)
+        steady = warmup.get("steady_state_metrics")
+        if isinstance(steady, dict) and parsed.get("status") == "stabilized":
+            for name, value in steady.items():
+                if isinstance(name, str) and name and _finite(value) and value >= 0:
+                    metrics[f"steady_state_{name}"] = float(value)
     return metrics
 
 
