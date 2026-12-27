@@ -39,3 +39,7 @@ The artifact reports, for every attempted observation, whether all declared work
 ## Implementation status
 
 This analysis is automatically added to the generated JSON and Markdown analysis artifacts by `scripts/analyze.py` and `scripts/report.py`. Unit tests cover tied ranks, deterministic permutations, BH correction, work-check failures/missing checks, small-sample suppression, and primary-metric selection.
+
+## Machine-readable report interface
+
+The analyzer writes diagnostic results under `diagnostics.workloads[workload_id]` in `analysis.json`. Consumers should use the named fields for block-order drift, elapsed-time slope, within-block position, block autocorrelation, configuration trends, host-resource summaries/trends, exploratory resource/performance associations, work-equivalence, false-discovery families, and caveats. The Markdown report renders these same fields; keep the renderer and its regression tests aligned with the JSON schema when changing diagnostic output.
