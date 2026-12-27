@@ -2,17 +2,6 @@
 
 This folder stores curated, versioned campaign reports. Detailed instructions and protocols remain in [docs/](../docs/README.md); raw observations and logs remain in GitHub Actions artifacts rather than being committed here.
 
-## In progress
-
-The expanded individual-mod reliability sweep is running. Each workload compares the Fabric API baseline against eight individual mods, the combined server suite, and Gluon; it uses 10k/25k/50k ticks and 12 paired blocks (396 planned runs per workload).
-
-| Workload | Actions run | Planned runs | Status |
-|---|---|---:|---|
-| Tick-sprint | [52062417376](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062417376) | 396 | Sequential measurement in progress |
-| Entity AI | [52062419764](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062419764) | 396 | Sequential measurement in progress |
-| Redstone clock | [52062422427](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062422427) | 396 | Sequential measurement in progress |
-| Chunk generation | [52062424986](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062424986) | 396 | Sequential measurement in progress |
-
 ## Completed multi-workload screen
 
 The first two completed workloads in the 11-configuration sweep each passed all 396 work-equivalence checks. See the [quantitative comparison](mod-variability-screen-2026-12-27.md). Redstone's first campaign failed before measurement due to an outdated success-message matcher; see the [diagnosis](redstone-setup-failure-2026-12-27.md).
