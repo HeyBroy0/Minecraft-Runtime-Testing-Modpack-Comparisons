@@ -40,11 +40,13 @@ Derived MSPT is `1000 / integer ticks-per-second`. The original two-decimal MSPT
 
 ## Campaign 1 — baseline vs Lithium vs Gluon
 
+The redstone row is omitted from interpretation because the circuit was not built; see the correctness audit above. Its prior numerical values are not redstone performance results.
+
 | Workload | Lithium vs baseline | Gluon vs baseline | Gluon vs Lithium |
 |---|---:|---:|---:|
 | Tick-sprint | **-6.88%** | **-12.52%** | **-24.47%** |
 | Entity AI | **-14.67%** | **+13.34%** | **+32.83%** |
-| Redstone clock | **-13.22%** | **-20.02%** | **-7.85%** |
+| Redstone clock | n/a | n/a | n/a |
 | Chunk generation | **-24.36%** | **-11.85%** | **+11.82%** |
 
 ### Per-block variation
@@ -53,7 +55,7 @@ Derived MSPT is `1000 / integer ticks-per-second`. The original two-decimal MSPT
 |---|---|---|
 | Tick-sprint | +23.63%, -19.00%, -6.88% | -6.62%, -39.55%, -12.52% |
 | Entity AI | -14.67%, -20.99%, -5.10% | +13.34%, -30.15%, +70.06% |
-| Redstone clock | -16.03%, +5.88%, -13.22% | -4.99%, -21.53%, -20.02% |
+| Redstone clock | n/a (invalid setup) | n/a (invalid setup) |
 | Chunk generation | -24.36%, -26.55%, -20.51% | -11.85%, -17.87%, -11.71% |
 
 **Interpretation:** Lithium was faster than its baseline by the paired median on all four workloads, although its tick-sprint result varied by block. Gluon beat baseline on tick-sprint, redstone, and chunk generation, but was slower on the entity-AI workload by the paired median. Directly against Lithium, Gluon was faster on tick-sprint and redstone, but slower on entity AI and chunk generation. This is workload-specific: there is no single winner across every test.
@@ -62,13 +64,15 @@ Entity AI is especially noisy: Gluon’s paired changes against baseline ranged 
 
 ## Campaign 2 — baseline vs server optimization suite vs Gluon
 
+The redstone row is omitted from interpretation because the circuit was not built; see the correctness audit above. Its prior numerical values are not redstone performance results.
+
 The suite arm contains the eight pinned primary server-side replacements (Lithium, ServerCore, Alternate Current, Fast Noise, FerriteCore, ModernFix-mVUS, Krypton, and Clumps), plus Fast Noise’s required ZConfig library. Rendering/UI-only replacements are excluded from a dedicated-server test. See [the scope and version notes](gluon-comparison-scope.md).
 
 | Workload | Server suite vs baseline-suite | Gluon vs baseline-suite | Gluon vs server suite |
 |---|---:|---:|---:|
 | Tick-sprint | **-38.48%** | **-18.96%** | **+31.73%** |
 | Entity AI | **-35.22%** | **-20.38%** | **+13.52%** |
-| Redstone clock | **-32.60%** | **-29.71%** | **+0.18%** |
+| Redstone clock | n/a | n/a | n/a |
 | Chunk generation | **-19.86%** | **-13.22%** | **+8.29%** |
 
 ### Per-block variation
@@ -77,7 +81,7 @@ The suite arm contains the eight pinned primary server-side replacements (Lithiu
 |---|---|---|
 | Tick-sprint | -62.47%, -38.48%, -15.71% | -48.70%, -18.96%, -5.65% |
 | Entity AI | -37.66%, +1.79%, -35.22% | -29.23%, +13.65%, -20.38% |
-| Redstone clock | -33.03%, -29.83%, -32.60% | -40.95%, -29.71%, -29.21% |
+| Redstone clock | n/a (invalid setup) | n/a (invalid setup) |
 | Chunk generation | -19.86%, -15.75%, -28.97% | -13.22%, -9.89%, -19.22% |
 
 **Interpretation:** The server optimization suite had lower derived MSPT than its baseline and Gluon on all four workloads by the median of paired blocks. The direct gap was smallest on redstone (0.18%, effectively a tie at this sample size), and larger on tick-sprint (31.73% higher MSPT for Gluon than for the suite). The suite was also ahead on entity AI and chunk generation. However, one block per workload can still move these medians substantially; keep this as an initial result rather than a final ranking.
@@ -94,7 +98,7 @@ Values below are per-configuration medians across three observations, shown for 
 |---|---:|---:|---:|
 | Tick-sprint | 0.033187 ms | 0.030974 ms | 0.023396 ms |
 | Entity AI | 0.020771 ms | 0.017725 ms | 0.023543 ms |
-| Redstone clock | 0.024275 ms | 0.024773 ms | 0.023064 ms |
+| Redstone clock | n/a | n/a | n/a |
 | Chunk generation | 0.861326 ms | 0.651466 ms | 0.729395 ms |
 
 ### Campaign 2
@@ -103,7 +107,7 @@ Values below are per-configuration medians across three observations, shown for 
 |---|---:|---:|---:|
 | Tick-sprint | 0.034354 ms | 0.022320 ms | 0.030278 ms |
 | Entity AI | 0.032156 ms | 0.022680 ms | 0.025685 ms |
-| Redstone clock | 0.035611 ms | 0.023850 ms | 0.024686 ms |
+| Redstone clock | n/a | n/a | n/a |
 | Chunk generation | 0.964320 ms | 0.772798 ms | 0.836820 ms |
 
 ## Runner time and timeout headroom
