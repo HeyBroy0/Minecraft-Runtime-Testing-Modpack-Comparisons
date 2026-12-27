@@ -1,6 +1,6 @@
 # Gluon server-side comparison scope
 
-This document records the campaign arms and pinned server-side mod scope. The measured tick-sprint and four-workload campaigns are reported separately in [tick-sprint results](benchmark-results-2026-12-26.md) and [four-workload results](benchmark-results-2026-12-26-multi-workload.md).
+This document records the campaign arms and pinned server-side mod scope. The measured tick-sprint and four-workload campaigns are reported separately in [tick-sprint results](../results/benchmark-results-2026-12-26.md) and [four-workload results](../results/benchmark-results-2026-12-26-multi-workload.md).
 
 ## Campaign definitions
 
