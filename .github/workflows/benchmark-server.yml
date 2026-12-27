@@ -121,6 +121,14 @@ jobs:
               --output results/analysis.json
           fi
 
+      - name: Audit work equivalence across runs
+        if: always() && hashFiles('results/raw/r*.json') != ''
+        run: |
+          python scripts/work-equivalence.py \
+            --results results/raw \
+            --output-json results/work-equivalence.json \
+            --output-markdown results/work-equivalence.md
+
       - name: Upload raw data, logs, host fingerprint and analysis
         if: always()
         uses: actions/upload-artifact@v4
