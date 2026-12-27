@@ -30,6 +30,21 @@ Each selected configuration must provide a trusted complete server-pack ZIP or t
 
 For this workflow, also confirm server_root, start_command, ready_regex, console input/output behavior, and the selected scenario's command/metric regex against a real log from the exact server build. Do not fabricate hashes, infer compatibility from another Minecraft release, or treat a smoke test as a performance result.
 
+## Dispatch a standard multi-workload campaign
+
+With GitHub CLI installed and authenticated locally (`gh auth login`), run:
+
+```bash
+python scripts/dispatch-benchmark.py \
+  --campaign lithium-vs-gluon \
+  --workloads redstone-clock \
+  --repetitions 6 \
+  --seed 20261229 \
+  --world-seed 20261229
+```
+
+This is the recommended first campaign after the observer setup correction: six randomized blocks, three configurations, redstone-clock only (18 server runs). It verifies 24 observer placements on every run. To run more workloads, specify `--workloads all` or a comma-separated list. Artifacts are downloaded to `benchmark-artifacts/campaigns/<run-id>/`, even when a workflow fails and uploads diagnostics.
+
 ## Dispatch and collect a reliability study
 
 Install and authenticate the GitHub CLI locally (`gh auth login`), then use:
