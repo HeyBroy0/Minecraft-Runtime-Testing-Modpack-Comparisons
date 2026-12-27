@@ -139,22 +139,21 @@ def main(argv=None):
         watched = gh(["run", "watch", str(run_id), "--repo", args.repo, "--exit-status"], check=False)
         if watched.stdout.strip():
             print(watched.stdout.strip())
-        if watched.returncode != 0:
-            print(watched.stderr.strip() or "Workflow failed or was blocked. Check the run's logs and approval gate.", file=sys.stderr)
-            print(f"Run details: {run_url}", file=sys.stderr)
-            return watched.returncode
-
         destination = args.output_dir / str(run_id)
         destination.mkdir(parents=True, exist_ok=True)
         downloaded = gh(["run", "download", str(run_id), "--repo", args.repo, "--dir", str(destination)], check=False)
-        if downloaded.returncode != 0:
-            raise RuntimeError(downloaded.stderr.strip() or "Workflow succeeded but artifact download failed.")
-        if downloaded.stdout.strip():
-            print(downloaded.stdout.strip())
-        reports = list(destination.rglob("reliability-analysis.md")) + list(destination.rglob("work-equivalence.md"))
-        print(f"Artifacts saved under: {destination.resolve()}")
-        for report in sorted(set(reports)):
-            print(f"Report: {report.resolve()}")
+        if downloaded.returncode == 0:
+            if downloaded.stdout.strip():
+                print(downloaded.stdout.strip())
+            reports = list(destination.rglob("reliability-analysis.md")) + list(destination.rglob("work-equivalence.md"))
+            print(f"Artifacts saved under: {destination.resolve()}")
+            for report in sorted(set(reports)):
+                print(f"Report: {report.resolve()}")
+        else:
+            print(downloaded.stderr.strip() or "No artifacts were available to download.", file=sys.stderr)
+        if watched.returncode != 0:
+            print(f"Workflow failed or was blocked. Inspect logs and any downloaded artifacts: {run_url}", file=sys.stderr)
+            return watched.returncode
         return 0
     except RuntimeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
