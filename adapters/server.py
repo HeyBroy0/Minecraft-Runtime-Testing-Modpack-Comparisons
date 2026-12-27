@@ -133,6 +133,114 @@ def output_reader(stream, lines, log_path):
             lines.put(line.rstrip("\r\n"))
 
 
+
+
+def read_process_snapshot(pid):
+    """Read Linux process counters from procfs; return None where unavailable."""
+    proc = Path("/proc") / str(pid)
+    try:
+        raw_stat = (proc / "stat").read_text(encoding="utf-8")
+        # The comm field is parenthesized and may itself contain spaces or ')'.
+        tail = raw_stat[raw_stat.rfind(")") + 1:].strip().split()
+        if len(tail) < 22:
+            return None
+        ticks_per_second = float(os.sysconf("SC_CLK_TCK"))
+        page_size = int(os.sysconf("SC_PAGE_SIZE"))
+        snapshot = {
+            "captured_monotonic": time.monotonic(),
+            "cpu_seconds": (int(tail[11]) + int(tail[12])) / ticks_per_second,
+            "minor_page_faults": int(tail[7]),
+            "major_page_faults": int(tail[9]),
+            "thread_count": int(tail[17]),
+            "rss_bytes": max(0, int(tail[21])) * page_size,
+        }
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+    try:
+        for line in (proc / "status").read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition(":")
+            if not separator:
+                continue
+            if key == "voluntary_ctxt_switches":
+                snapshot["voluntary_context_switches"] = int(value.strip())
+            elif key == "nonvoluntary_ctxt_switches":
+                snapshot["nonvoluntary_context_switches"] = int(value.strip())
+    except (OSError, ValueError):
+        pass
+
+    try:
+        for line in (proc / "io").read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition(":")
+            if separator and key in {"read_bytes", "write_bytes"}:
+                snapshot[key] = int(value.strip())
+    except (OSError, ValueError):
+        pass
+    return snapshot
+
+
+class ProcessSampler:
+    """Low-frequency procfs sampler used for peak RSS/thread observations."""
+    def __init__(self, pid, interval_seconds=0.20):
+        self.pid = pid
+        self.interval_seconds = interval_seconds
+        self.samples = []
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._sample_loop, daemon=True)
+
+    def start(self):
+        self._record()
+        self._thread.start()
+
+    def _record(self):
+        snapshot = read_process_snapshot(self.pid)
+        if snapshot is not None:
+            with self._lock:
+                self.samples.append(snapshot)
+
+    def _sample_loop(self):
+        while not self._stop.wait(self.interval_seconds):
+            self._record()
+
+    def stop(self):
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=2)
+        self._record()
+
+    def peak_between(self, field, start_time, end_time):
+        with self._lock:
+            values = [
+                sample[field]
+                for sample in self.samples
+                if start_time <= sample["captured_monotonic"] <= end_time
+                and isinstance(sample.get(field), (int, float))
+            ]
+        return max(values) if values else None
+
+
+def add_process_interval_metrics(metrics, prefix, start_snapshot, end_snapshot):
+    """Add monotonic process-counter deltas for one measured phase."""
+    if not start_snapshot or not end_snapshot:
+        return
+    metric_fields = {
+        "cpu_seconds": "cpu_seconds",
+        "minor_page_faults": "minor_page_faults",
+        "major_page_faults": "major_page_faults",
+        "voluntary_context_switches": "voluntary_context_switches",
+        "nonvoluntary_context_switches": "nonvoluntary_context_switches",
+        "read_bytes": "read_bytes",
+        "write_bytes": "write_bytes",
+    }
+    for output_name, source_name in metric_fields.items():
+        before = start_snapshot.get(source_name)
+        after = end_snapshot.get(source_name)
+        if isinstance(before, (int, float)) and isinstance(after, (int, float)):
+            metrics[f"{prefix}_{output_name}"] = max(0, after - before)
+
+
+
 def main():
     run_id = os.environ["MCRT_RUN_ID"]
     config_id = os.environ["MCRT_CONFIG_ID"]
@@ -169,17 +277,38 @@ def main():
     lines = queue.Queue()
     started = time.monotonic()
     child_usage_before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    child_env = os.environ.copy()
+    jfr_enabled = child_env.get("MCRT_ENABLE_JFR", "false").strip().lower() in {"1", "true", "yes"}
+    jfr_path = (output_dir / f"{run_id}.jfr").resolve()
+    jfr_settings = child_env.get("MCRT_JFR_SETTINGS", "profile").strip().lower()
+    if jfr_settings not in {"default", "profile"}:
+        raise ValueError("MCRT_JFR_SETTINGS must be 'default' or 'profile'.")
+    if jfr_enabled:
+        jfr_option = (
+            f"-XX:StartFlightRecording=filename={jfr_path},settings={jfr_settings},"
+            "dumponexit=true,maxsize=256m"
+        )
+        child_env["JAVA_TOOL_OPTIONS"] = (
+            child_env.get("JAVA_TOOL_OPTIONS", "").strip() + " " + jfr_option
+        ).strip()
     process = subprocess.Popen(
         start_command, cwd=server_root, stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+        env=child_env
     )
     reader = threading.Thread(target=output_reader, args=(process.stdout, lines, log_path), daemon=True)
     reader.start()
+    sampler = ProcessSampler(process.pid)
+    sampler.start()
     result = None
+    benchmark_start_snapshot = None
+    benchmark_end_snapshot = None
+    benchmark_started_monotonic = None
     try:
         wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
         startup_seconds = time.monotonic() - started
         setup_started = time.monotonic()
+        setup_start_snapshot = read_process_snapshot(process.pid)
         for command in scenario.get("setup_commands", []):
             process.stdin.write(command + "\n")
             process.stdin.flush()
@@ -199,7 +328,9 @@ def main():
         ):
             raise ValueError("Scenario requires a non-empty benchmark_command or benchmark_commands array.")
 
-        benchmark_started = time.monotonic()
+        benchmark_start_snapshot = read_process_snapshot(process.pid)
+        benchmark_started_monotonic = time.monotonic()
+        benchmark_started = benchmark_started_monotonic
         for command in benchmark_commands:
             process.stdin.write(command + "\n")
             process.stdin.flush()
@@ -227,6 +358,8 @@ def main():
                     compiled.pop(name, None)
         if pending:
             raise TimeoutError(f"Missing metric output(s): {', '.join(pending)}")
+        benchmark_end_snapshot = read_process_snapshot(process.pid)
+        benchmark_finished_monotonic = time.monotonic()
 
         # Derive MSPT from the unrounded integer TPS field instead of the
         # two-decimal MSPT display text in the server log.
@@ -243,10 +376,44 @@ def main():
                 )
             metrics[metric_name] = float(scale) / float(source_value)
 
+        benchmark_wall_seconds = max(0.0, benchmark_finished_monotonic - benchmark_started_monotonic)
         metrics["server_startup_seconds"] = startup_seconds
         metrics["workload_setup_seconds"] = workload_setup_seconds
-        metrics["benchmark_measurement_seconds"] = time.monotonic() - benchmark_started
+        metrics["benchmark_measurement_seconds"] = benchmark_wall_seconds
+        metrics["benchmark_wall_seconds"] = benchmark_wall_seconds
         metrics["benchmark_commands_count"] = len(benchmark_commands)
+
+        parameters = scenario.get("parameters", {})
+        synthetic_ticks = parameters.get("synthetic_ticks")
+        if isinstance(synthetic_ticks, (int, float)) and not isinstance(synthetic_ticks, bool) and synthetic_ticks > 0:
+            synthetic_ticks = int(synthetic_ticks)
+            metrics["synthetic_ticks_requested"] = synthetic_ticks
+            # A valid record means the configured sprint completion metrics arrived.
+            metrics["synthetic_ticks_completed"] = synthetic_ticks
+            if benchmark_wall_seconds > 0:
+                metrics["synthetic_ticks_per_wall_second"] = synthetic_ticks / benchmark_wall_seconds
+            add_process_interval_metrics(
+                metrics, "benchmark_process", benchmark_start_snapshot, benchmark_end_snapshot
+            )
+            benchmark_cpu = metrics.get("benchmark_process_cpu_seconds")
+            if isinstance(benchmark_cpu, (int, float)) and benchmark_cpu > 0:
+                metrics["synthetic_ticks_per_cpu_second"] = synthetic_ticks / benchmark_cpu
+            if isinstance(benchmark_cpu, (int, float)) and benchmark_wall_seconds > 0:
+                metrics["benchmark_cpu_cores_used"] = benchmark_cpu / benchmark_wall_seconds
+                metrics["benchmark_cpu_utilization_percent"] = (
+                    100.0 * benchmark_cpu / benchmark_wall_seconds
+                )
+            if parameters.get("villager_count"):
+                metrics["nominal_entity_ticks"] = (
+                    synthetic_ticks * int(parameters["villager_count"])
+                )
+            if parameters.get("observer_count"):
+                metrics["nominal_observer_block_ticks"] = (
+                    synthetic_ticks * int(parameters["observer_count"])
+                )
+            if parameters.get("chunks_requested"):
+                metrics["chunks_requested"] = int(parameters["chunks_requested"])
+        metrics["jfr_recording_enabled"] = int(jfr_enabled)
         result = {
             "run_id": run_id,
             "config_id": config_id,
@@ -257,6 +424,9 @@ def main():
             "elapsed_seconds": round(time.monotonic() - started, 6),
             "server_pack_sha256": pack["sha256"],
             "server_log": str(log_path),
+            "jfr_recording_enabled": jfr_enabled,
+            "jfr_settings": jfr_settings if jfr_enabled else None,
+            "jfr_file": str(jfr_path) if jfr_enabled else None,
             "valid": True
         }
     finally:
@@ -272,6 +442,7 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
         reader.join(timeout=3)
+        sampler.stop()
         for stream in (process.stdin, process.stdout):
             if stream is not None:
                 stream.close()
@@ -289,6 +460,25 @@ def main():
             result["metrics"]["server_process_peak_rss_bytes"] = int(
                 child_usage_after.ru_maxrss * rss_multiplier
             )
+            if benchmark_started_monotonic is not None and benchmark_end_snapshot is not None:
+                peak_rss = sampler.peak_between(
+                    "rss_bytes", benchmark_started_monotonic,
+                    benchmark_end_snapshot.get("captured_monotonic", benchmark_started_monotonic)
+                )
+                peak_threads = sampler.peak_between(
+                    "thread_count", benchmark_started_monotonic,
+                    benchmark_end_snapshot.get("captured_monotonic", benchmark_started_monotonic)
+                )
+                if peak_rss is not None:
+                    result["metrics"]["benchmark_peak_rss_bytes"] = peak_rss
+                if peak_threads is not None:
+                    result["metrics"]["benchmark_peak_thread_count"] = peak_threads
+                start_rss = benchmark_start_snapshot.get("rss_bytes") if benchmark_start_snapshot else None
+                end_rss = benchmark_end_snapshot.get("rss_bytes")
+                if start_rss is not None:
+                    result["metrics"]["benchmark_start_rss_bytes"] = start_rss
+                if end_rss is not None:
+                    result["metrics"]["benchmark_end_rss_bytes"] = end_rss
             result["server_exit_code"] = process.returncode
             (output_dir / f"{run_id}.json").write_text(
                 json.dumps(result, indent=2) + "\n", encoding="utf-8"
