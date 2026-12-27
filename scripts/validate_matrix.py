@@ -115,6 +115,58 @@ def validate(data):
         if not is_number(scenario.get("measurement_timeout_seconds", 1800)):
             errors.append(f"{scenario_id}: measurement_timeout_seconds must be a positive number")
 
+        parameters = scenario.get("parameters", {})
+        if not isinstance(parameters, dict):
+            errors.append(f"{scenario_id}: parameters must be an object")
+            parameters = {}
+
+        setup_checks = scenario.get("setup_output_checks", [])
+        if not isinstance(setup_checks, list):
+            errors.append(f"{scenario_id}: setup_output_checks must be an array")
+        else:
+            for index, check in enumerate(setup_checks):
+                if not isinstance(check, dict):
+                    errors.append(f"{scenario_id}: setup_output_checks[{index}] must be an object")
+                    continue
+                metric_name = check.get("metric_name")
+                pattern = check.get("pattern")
+                expected_count = check.get("expected_count")
+                if not isinstance(metric_name, str) or not metric_name.strip():
+                    errors.append(f"{scenario_id}: setup_output_checks[{index}] requires metric_name")
+                if not isinstance(pattern, str) or not pattern:
+                    errors.append(f"{scenario_id}: setup_output_checks[{index}] requires a regex pattern")
+                else:
+                    try:
+                        re.compile(pattern)
+                    except re.error as exc:
+                        errors.append(f"{scenario_id}: invalid setup check regex: {exc}")
+                if isinstance(expected_count, bool) or not isinstance(expected_count, int) or expected_count < 0:
+                    errors.append(f"{scenario_id}: setup_output_checks[{index}].expected_count must be a non-negative integer")
+
+        forbidden_patterns = scenario.get("setup_forbidden_patterns", [])
+        if not isinstance(forbidden_patterns, list) or any(not isinstance(pattern, str) or not pattern for pattern in forbidden_patterns):
+            errors.append(f"{scenario_id}: setup_forbidden_patterns must be an array of non-empty regex strings")
+        else:
+            for pattern in forbidden_patterns:
+                try:
+                    re.compile(pattern)
+                except re.error as exc:
+                    errors.append(f"{scenario_id}: invalid forbidden setup regex: {exc}")
+
+        expectations = scenario.get("work_metric_expectations", {})
+        if not isinstance(expectations, dict):
+            errors.append(f"{scenario_id}: work_metric_expectations must be an object")
+        else:
+            allowed_actual_metrics = {
+                check.get("metric_name") for check in setup_checks
+                if isinstance(check, dict) and isinstance(check.get("metric_name"), str)
+            } | set(scenario.get("metric_patterns", {}))
+            for metric_name, parameter_name in expectations.items():
+                if metric_name not in allowed_actual_metrics:
+                    errors.append(f"{scenario_id}: work expectation metric '{metric_name}' is not captured")
+                if not isinstance(parameter_name, str) or parameter_name not in parameters:
+                    errors.append(f"{scenario_id}: work expectation '{metric_name}' must reference a declared parameter")
+
         patterns = scenario.get("metric_patterns")
         if not isinstance(patterns, dict) or not patterns:
             errors.append(f"{scenario_id}: metric_patterns must be a non-empty object")
