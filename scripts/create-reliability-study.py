@@ -90,6 +90,10 @@ def main():
     args = parser.parse_args()
 
     try:
+        if args.repetitions < 3:
+            raise ValueError(
+                "Reliability study requires at least 3 randomized blocks to calculate bootstrap intervals."
+            )
         tick_counts = parse_tick_counts(args.tick_counts)
         source_path = Path(args.matrix).resolve()
         output_matrix = Path(args.output_matrix).resolve()
