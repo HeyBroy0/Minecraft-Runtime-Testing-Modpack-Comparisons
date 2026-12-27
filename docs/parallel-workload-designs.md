@@ -6,7 +6,22 @@ This document and `configs/parallel-workload-designs.json` define design-only wo
 
 - **Worldthreader 3.2.0 Fabric** lists Minecraft 26.3 support. It ticks dimensions on separate threads and synchronizes dimension progression at a barrier. It may fall back to serial execution; runtime evidence of separate dimension tasks and worker overlap is required before calling an observation multithreaded. Version: [Modrinth 26.3 build](https://modrinth.com/mod/worldthreader/version/hqEvFrrM).
 - **Fabrolia** describes region/island-based parallel ticking, but the currently listed Fabric files target Minecraft 26.4/26.4.1. The repository's active build matrix is Minecraft 26.3, so Fabrolia is blocked until a compatible 26.3 build is verified or the project deliberately upgrades its entire matched matrix. Do not silently mix 26.4 and 26.3 arms. See [Fabrolia project](https://www.curseforge.com/minecraft/mc-mods/fabrolia) and [available files](https://www.curseforge.com/minecraft/mc-mods/fabrolia/files/all).
-- **ScalableLux 0.3.0-alpha.0.6** lists a Fabric 26.3 build, but it is a lighting engine rather than a general dimension/region tick scheduler. Use light-transition workloads only. See [26.3 file](https://www.curseforge.com/minecraft/mc-mods/scalablelux/files/8895516).
+- **ScalableLux 0.3.0-alpha.0.7** lists a Fabric 26.3 build, but it is a lighting engine rather than a general dimension/region tick scheduler. Use light-transition workloads only. See [26.3 file](https://www.curseforge.com/minecraft/mc-mods/scalablelux/files/8895516).
+
+## Candidate version pins for the initial 1/2/3/4 worker campaigns
+
+The first worker-scaling plan is recorded in `configs/cpu-scaling-campaign-plan.json` and is intentionally separate from the dimension/island experiments.
+
+- **C2ME:** `0.4.2-alpha.0.134+26.3`, Modrinth version `JlCCrfKD`. The published project page documents the C2ME role as chunk generation, I/O, and loading; its benchmark notes identify `globalExecutorParallelism` as the configurable worker setting. This remains an alpha devbuild, so check crashes and completion correctness before interpreting performance. [Version](https://modrinth.com/mod/c2me-fabric/version/0.4.2-alpha.0.134%2B26.3) · [project benchmark/config notes](https://modrinth.com/mod/c2me-fabric).
+- **Async:** `0.2.6-hotfix+alpha-26.3`, Modrinth version `5tXWKEUf`. Configure `maxThreads`; its official project documentation describes Async as experimental alpha and exposes worker stats and separate experimental asynchronous random ticks. Keep entity AI and random ticks as separate scenarios. [Version](https://modrinth.com/mod/async/version/5tXWKEUf) · [source and configuration](https://github.com/AxalotLDev/Async).
+
+The proposed schedule uses four settings (1, 2, 3, 4), eight paired blocks, and one fresh server process per observation. Each of the three workloads gets its own sequential workflow: C2ME chunk generation (32 observations), Async entity AI (32), and Async random ticks (32), 96 total. The one-worker configuration is the within-mod scaling baseline; this design does not include a vanilla-without-mod control.
+
+Both candidates are alpha releases. A profile-specific config overlay and runtime verification are mandatory: for every observation, record the requested setting, effective pool size from mod diagnostics, observed worker threads, and cgroup cpuset/quota. Do not treat OS peak thread count as proof that the candidate's worker pool was configured or saturated.
+
+## ScalableLux version note
+
+The currently listed Fabric 26.3 candidate is `0.3.0-alpha.0.7` (CurseForge file `9846025`), not the earlier `0.3.0-alpha.0.6` devbuild. Pin and checksum-verify the actual artifact during a pack-builder proof; keep the workload restricted to lighting transitions, not general dimension/region ticking. [File page](https://www.curseforge.com/minecraft/mc-mods/scalablelux/files/9846025).
 
 ## Worldthreader: across-dimension ticking
 
