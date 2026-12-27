@@ -2,6 +2,8 @@
 
 Load this document only when evaluating mod candidates, composing a server pack, or updating the test matrix. The inventory is a research record, not proof that every item is installed, server-side, or compatible with Minecraft 26.3.
 
+> **User blocklist:** Krypton is blocked and must not be scheduled or reintroduced unless explicitly re-enabled by the user. PR #9 proposes removing it from the active suite and retaining its exact pin as excluded metadata. That PR is not merged on `main` at the last check; the current suite config still contains the old pin, so do not dispatch that profile until it is reconciled.
+
 ## Supplied/current or planned pack inventory
 
 Animatica Refabricated; Anvian's Lib; AppleSkin; BadOptimizations; Balm; Better Mount HUD; BetterF3; BetterGrassify; BetterResolution; Boat Item View; CC: Tweaked; Cape Provider; Cherished Worlds; Client Tweaks; Cloth Config; Clumps; C2ME; Config Manager; Continuity; Controlling; Crawl; Don't Hide My Items!; Dynamic FPS; Entity Model Features; Entity Texture Features; EntityCulling; Fabric API; Fabric Language Kotlin; Fast Noise; FastQuit; FerriteCore; Freelook; FrozenLib; Fzzy Config; ImmediatelyFast; Inventory HUD+; Ixeris; Jade; LambDynamicLights; Lithium; Living Horizon; Main Menu Credits; Mod Menu; More Chat History; Mount Opacity; Mounts Stay Still; Mouse Tweaks; ModernFix; Not Enough Crashes; OptiGUI; Optimized Cushions; Optimized Block Entities; Particle Core; Placeholder API; Quick Skin; RailOptimization; Reese's Sodium Options; Renice Shot; ScalableLux; Searchables; Shulker Box Tooltip; Simple Movable Block Entities; Simple Silky Touch; Sodium; Sodium Extra; Sodium Extra Information; Sodium Shadowy Path Blocks; Trade Cycling; Villager Inventory Plugin; Voxy; Voxy Extra; Voxy Seam Fix; Voxy Snow; Water & Ice Fix; Voxygen; YetAnotherConfigLib; ZConfig; Zoomify; disable front camera; e4mc.
@@ -17,7 +19,7 @@ Before building a dedicated-server archive, classify every item as client-side, 
 | Chunky | Separate pregeneration/preparation time from runtime generation and steady-state play. |
 | Gluon | Identify which subsystems it replaces and which standalone 26.3 equivalents exist. |
 | Immersive Optimization; Scalable; Sepals | Establish the exact project, mechanism, workload, loader/version, and changed behavior. |
-| Krypton; PulseNet | Measure packet throughput, latency, bandwidth, CPU, and tick impact with real connected clients. |
+| Krypton (blocked); PulseNet | Krypton remains blocked; PulseNet requires packet throughput, latency, bandwidth, CPU, and tick measurements with real connected clients. |
 | Performance Core | Separate chunk-loading effects from hoppers and steady-state gameplay. |
 | SeamlessChunks | Identify chunk delivery/worker scheduling effects and possible overlap with other chunk mods. |
 | ServerCore | Determine whether it lowers cost for equivalent work or changes update frequency/fidelity. |
@@ -33,14 +35,13 @@ Before building a dedicated-server archive, classify every item as client-side, 
 
 ## Priorities recorded in the project context
 
-Initial investigation priorities: Krypton, Worldthreader, and PulseNet as possible additions; high interest in Alternate Current, Async, SeamlessChunks, SiliciumX, and Fabrolia. Clarify the mechanisms behind Performance Core, TickWeave, ServerCore, and SiliciumX before designing tests. Three Dash Structure Optimizer is lower priority because vanilla structures are not a major target. Spark is for diagnosis, not an optimization.
+Initial investigation priorities included Worldthreader and PulseNet; high interest in Alternate Current, Async, SeamlessChunks, SiliciumX, and Fabrolia. **Krypton is no longer an eligible candidate because of the user blocklist.** Clarify the mechanisms behind Performance Core, TickWeave, ServerCore, and SiliciumX before designing tests. Three Dash Structure Optimizer is lower priority because vanilla structures are not a major target. Spark is for diagnosis, not an optimization.
 
-These are research priorities, not claims that the mods are compatible or selected for a campaign. Re-rank them when a concrete workload, version-compatible release, or new evidence changes the project priority.
+These are research priorities, not claims that the mods are compatible or selected for a campaign. Re-rank them when a concrete workload, version-compatible release, or new evidence changes the project priority, but do not override the Krypton blocklist without explicit authorization.
 
 ## Entry requirements for a test matrix
 
 For every candidate, record:
-
 - Canonical project/release URL and exact version or commit.
 - JAR SHA-256 and verified source.
 - Minecraft, loader, and Java compatibility evidence for the exact target release.

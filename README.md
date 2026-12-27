@@ -4,16 +4,16 @@ A reproducible laboratory for comparing Minecraft Fabric dedicated-server config
 
 ## Start here
 
-- **AI agents:** [Information.md](Information.md) is the compact project brief. It routes to task-specific references.
-- **Project status:** [summary.md](summary.md) tracks implementation, completed campaigns, active runs, and remaining work.
-- **Documentation map:** [docs/README.md](docs/README.md) explains which reference to load for each task.
+- **AI agents:** [Information.md](Information.md) is the compact scope/progress/principles brief and task router.
+- **Detailed status:** [summary.md](summary.md) records measured evidence, limitations, pending proposals, and backlog.
+- **Documentation map:** [docs/README.md](docs/README.md) routes to task-specific implementation and protocol references.
 - **Measured campaigns:** [results/README.md](results/README.md) links curated reports and raw Actions artifacts.
 
 ## Current implementation
 
-The current benchmark target is Minecraft 26.3 / Fabric Loader 0.20.1 / Java 25 on ephemeral GitHub Actions runners. The harness builds matched server packs, runs four selectable dedicated-server workloads, starts a fresh server process for each observation, randomizes configurations within paired blocks, validates setup work, captures process telemetry, and produces paired analysis.
+The target is Minecraft 26.3 / Fabric Loader 0.20.1 / Java 25 on ephemeral GitHub Actions runners. The harness builds matched server packs, runs four dedicated-server workloads, launches a fresh server process per observation, randomizes configurations within paired blocks, validates declared setup/work, captures process and cgroup telemetry, and produces paired analysis.
 
-Historical four-workload runs completed, but their redstone setup was invalid because the observer positions were not loaded. Corrected setup validation is implemented; see the [results](results/README.md) and [status](summary.md). The reliability study has completed 108/108 runs with no failures; see the [report](results/reliability-study-2026-12-27.md).
+The reliability study passed 108/108 runs. The 11-configuration tick-sprint, entity-AI, and chunk-generation screens each passed 396/396 declared checks. The corrected redstone setup smoke test passed 99/99 declared checks; it does not directly count redstone pulses. Older redstone rows with unloaded observer positions are invalid. See [results](results/README.md) and [status](summary.md).
 
 ## Workflows
 
@@ -24,9 +24,10 @@ Historical four-workload runs completed, but their redstone setup was invalid be
 | .github/workflows/benchmark-server.yml | Legacy archive-based server workflow; checked-in example matrix is a template. |
 | .github/workflows/validate.yml | Run the code and harness validation suite. |
 
-For a local deterministic schedule, use Python 3.11+ and run: python scripts/schedule.py --matrix configs/example-matrix.json --repetitions 5 --seed 20261226 --output schedule.json
+For a local deterministic schedule, use Python 3.11+:
+`python scripts/schedule.py --matrix configs/example-matrix.json --repetitions 5 --seed 20261226 --output schedule.json`
 
-For actual campaign execution, use the relevant workflow and read its task-specific guide first. An AI-connected integration can use the validated request-commit route in [AI workflow access](docs/ai-workflow-access.md); creating that request starts a real benchmark.
+For actual campaign execution, read the task-specific guide first. An AI-connected integration can use the validated request-commit route in [AI workflow access](docs/ai-workflow-access.md); creating that request starts a real benchmark.
 
 ## Experimental constraints
 
@@ -36,4 +37,4 @@ Keep dedicated-server, client rendering, integrated-server, networking, and func
 
 ## Repository map
 
-adapters/ — server execution adapter · configs/ — pinned matrices and build definitions · scripts/ — schedulers, pack builder, analysis and dispatch tools · tests/ — validation · .github/workflows/ — CI and benchmark workflows · docs/ — task-specific instructions and technical references · results/ — curated, versioned reports.
+`adapters/` — server execution adapter · `configs/` — pinned matrices and build definitions · `scripts/` — schedulers, pack builder, analysis and dispatch tools · `tests/` — validation · `.github/workflows/` — CI and benchmark workflows · `docs/` — task-specific instructions and technical references · `results/` — curated, versioned reports.

@@ -1,22 +1,29 @@
 # Design decisions and discussion record
 
-This file consolidates the consequential design choices recorded in merged pull requests. It is a decision index, not a substitute for implementation or task-specific protocols.
+This file consolidates consequential decisions and implementation provenance from pull requests. It is a decision index, not a substitute for source code or task-specific protocols.
 
-## Accepted decisions
+## Accepted decisions on main
 
-1. **GitHub-hosted execution is the current benchmark platform.** Use ephemeral hosted runners for reproducible campaigns; local hardware, rendering, integrated-server, and client tests remain separate future test classes. The project does not claim hosted-runner measurements predict a local PC.
-2. **Compare matched arms within one experimental session.** Use pinned baseline/candidate inputs and a common seeded world where applicable. Randomize arm order within blocks, run arms sequentially on one worker, and launch a fresh server process/state for every observation.
-3. **Treat blocks as the independent repetition unit.** Preserve per-block pairs and raw observations; do not treat ticks or samples from one process as independent repetitions. Keep unlike workloads and separate campaigns on different host CPUs analytically distinct.
-4. **Correctness gates precede performance interpretation.** Setup acknowledgements and expected work counts are required. Historical redstone observations failed because observer locations were unloaded; historical villager spread selection was ineffective even though the fixed-grid summons existed. The updated harness validates the actual setup instead of trusting command completion alone.
-5. **Report what counters actually mean.** Derived MSPT from integer TPS is not a high-resolution timer. Requested/nominal work and persisted terrain-chunk deltas are not automatically direct event counters. JFR is optional and off for primary measurements to avoid profiling overhead.
-6. **Keep generated packs/worlds off uploaded artifacts.** Upload measurement JSON, logs, schedule, host/build metadata, reports, and optional diagnostics—not Minecraft server binaries, modded packs, or generated worlds.
-7. **Guardian authorization is a fail-closed, per-run gate.** Every workflow that can launch Minecraft must read the live MCRT_GUARDIAN_EULA_APPROVED repository variable and stop unless it is exactly true. The setting is not legal proof and must not be bypassed.
-8. **AI push-dispatch is an execution API, not a documentation mechanism.** A fresh ai-dispatch/** branch plus the exact validated request file starts the existing workflow. Use it only after an explicit request to run a campaign; do not add extra files or modify code on that branch.
+1. **GitHub-hosted execution is the current benchmark platform.** Use ephemeral hosted runners; local hardware, rendering, integrated-server, and client tests remain separate classes. Hosted results do not predict a local PC.
+2. **Compare matched arms within one experimental session.** Pin baseline/candidate inputs and a common seeded world where applicable. Randomize order within blocks, execute arms sequentially on one worker, and create a fresh server process/state per observation.
+3. **Blocks are the independent repetition unit.** Preserve within-block pairs and raw observations; ticks, JFR events, and thread samples are not independent repetitions. Keep unlike workloads and separate campaign hosts distinct.
+4. **Correctness precedes performance interpretation.** Validate setup and required work. Historical redstone observations failed because observer positions were unloaded; an old villager spread selector matched no entities despite successful fixed-grid summons. Do not trust command success alone.
+5. **Describe counters honestly.** Derived MSPT from integer TPS is not a high-resolution timer. Entity-tick, observer-tick, force-load, and persisted-region values are proxies unless directly instrumented. JFR is optional and excluded from primary runs to avoid profiling overhead.
+6. **Keep generated packs/worlds out of uploaded artifacts.** Upload measurements, logs, schedules, host/build metadata, reports, and optional diagnostics—not Minecraft server binaries, modded packs, or generated worlds.
+7. **Guardian authorization is a live fail-closed per-run gate.** Every workflow that can launch Minecraft reads `MCRT_GUARDIAN_EULA_APPROVED` and stops unless its current value is exactly `true`. This is not proof of legal acceptance and must not be bypassed.
+8. **AI push-dispatch is an execution API.** A new `ai-dispatch/**` request branch with the validated request file starts a real workflow. Use only after an explicit request to launch a campaign; do not add unrelated files or change code on that branch.
+9. **Partial campaigns remain auditable.** Stop starting new observations before the hard job timeout, allow an in-flight observation to finish, checkpoint the execution summary, and distinguish skipped observations from failed attempts.
+10. **Redstone setup is acknowledgement-driven.** The merged PR #6 replaced fixed-window output collection with bounded waits for exact setup acknowledgements; require 24 observer placements and acknowledgement of 25 force-loaded chunks. This validates declared setup, not pulse throughput.
+11. **Runner pressure is measured at the cgroup boundary.** PR #6 added cgroup-v2 CPU quota/cpuset, usage/throttling, CPU pressure, memory limit/use, and memory-event telemetry. Keep it separate from process-tree and per-thread accounting.
 
-## Discussion / implementation provenance
+## Discussion and implementation provenance
 
-- [PR #1 — GitHub-only benchmark readiness](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/1): pinned Fabric pack build, archive adapter, matched seeded world, artifacts, and guardian approval gate.
-- [PR #2 — precise measurements and concurrent Gluon campaigns](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/2): four workloads, telemetry, paired analysis, reliability-study design, and the historical setup audit.
-- [PR #3 — AI-accessible benchmark workflow dispatch](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/3): validated push-request route for integrations that cannot invoke workflow_dispatch, retaining the existing approval gate.
+- [PR #1 — GitHub-only benchmark readiness](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/1): pinned Fabric pack build, archive adapter, matched seeded world, artifact policy, and guardian gate.
+- [PR #2 — precise measurements and concurrent Gluon campaigns](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/2): four workloads, telemetry, paired analysis, reliability design, and historical setup audit.
+- [PR #3 — AI-accessible benchmark workflow dispatch](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/3): validated push-request route for integrations that cannot invoke workflow_dispatch.
+- [PR #4 — workload and individual-mod reliability sweep](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/4): multi-profile campaign design and work-equivalence checks.
+- [PR #5 — preserve partial results before Actions timeout](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/5): graceful cutoff, atomic execution-summary checkpoints, and raw-artifact preservation.
+- [PR #6 — redstone setup race and runner telemetry](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/6): acknowledgement-driven setup and cgroup-v2 telemetry; merged.
+- [PR #9 — conservative diagnostics, multithread matrix, and Krypton exclusion](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9): final open proposal at the last status check. CI passed, but its diagnostics implementation and configuration exclusion are **not on main**. Earlier PR #7 and #8 were closed unmerged iterations of this proposal.
 
-The PR descriptions are the source for this summary. At review time, these PRs had no additional issue comments, submitted reviews, or inline review threads.
+PR descriptions are the source for the summarized discussion. The final PR #9 had no issue comments, submitted reviews, or inline review threads at the last check; verify current GitHub state before relying on that observation.

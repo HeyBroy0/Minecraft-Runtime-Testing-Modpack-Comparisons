@@ -1,6 +1,8 @@
 # Gluon server-side comparison scope
 
-This document records the campaign arms and pinned server-side mod scope. The measured tick-sprint and four-workload campaigns are reported separately in [tick-sprint results](../results/benchmark-results-2026-12-26.md) and [four-workload results](../results/benchmark-results-2026-12-26-multi-workload.md).
+This document records campaign arms and pinned server-side mod scope. The measured tick-sprint and four-workload campaigns are reported separately in [tick-sprint results](../results/benchmark-results-2026-12-26.md) and [four-workload results](../results/benchmark-results-2026-12-26-multi-workload.md).
+
+> **Krypton is user-blocked.** The current main-branch suite definition below still lists its historical pin. PR #9 proposes moving it out of active profiles into excluded/blocked metadata, but that PR is open and not merged at the last check. Do not dispatch the suite profile as-is or reintroduce Krypton before the block is resolved.
 
 ## Campaign definitions
 
@@ -9,25 +11,25 @@ The project builds two independent three-arm comparisons on Minecraft 26.3, Fabr
 1. **Lithium vs Gluon:** common-dependency baseline, Lithium 0.26.6, and Gluon Fabric 3.0.1.
 2. **Server optimization suite vs Gluon:** independently built common-dependency baseline, a combined server-side suite, and Gluon Fabric 3.0.1.
 
-The first three-block campaign for each comparison measured tick-sprint only. Follow-up campaigns measured tick-sprint, entity AI, redstone clock, and chunk generation as separate workloads, with three randomized blocks per workload. The reports document the outcomes and limitations. Each observation uses a fresh server process and isolated copy of the campaign pack/world state. The two campaigns use separate GitHub-hosted runners; compare candidates only against their own campaign baseline.
+The first three-block campaign for each comparison measured tick-sprint only. Follow-up campaigns measured tick-sprint, entity AI, redstone clock, and chunk generation as separate workloads, with three randomized blocks per workload. The reports document outcomes and limitations. Each observation uses a fresh server process and isolated copy of campaign pack/world state. The two campaigns use separate GitHub-hosted runners; compare candidates only against their own campaign baseline.
 
 ## Server-side suite
 
-The suite contains only replacements with a pinned Fabric 26.3 build that declares server compatibility:
+The historical suite contains only replacements with a pinned Fabric 26.3 build that declares server compatibility:
 
 - Lithium 0.26.6
 - ServerCore 1.5.21+26.3
 - Alternate Current 1.9.0
-- Fast Noise 1.1.3+26.3, used as the current 26.3 alternative to the discontinued Noisium line
-- ZConfig 1.0.0+26.x, a required helper library for Fast Noise (not counted as an additional optimization replacement)
+- Fast Noise 1.1.3+26.3, the current 26.3 alternative to the discontinued Noisium line
+- ZConfig 1.0.0+26.x, a required Fast Noise helper library (not an additional optimization replacement)
 - FerriteCore 9.0.0
-- ModernFix-mVUS 5.27.20-build.2, the 26.3-compatible ModernFix fork rather than claiming the upstream build itself targets 26.3
-- Krypton 0.3.2
+- ModernFix-mVUS 5.27.20-build.2, the 26.3-compatible ModernFix fork
+- Krypton 0.3.2 (**blocked; do not schedule**)
 - Clumps 26.3.2
 
-Gluon itself describes replacing Lithium/ServerCore, Alternate Current, Noisium, FerriteCore/ModernFix/LazyDFU, Krypton, and Clumps among its server-relevant components. It also lists EntityCulling, Particle Culling, EBE+, ImmediatelyFast, MoreCulling, and BadOptimizations; these are rendering/UI-oriented and are excluded from a dedicated-server-only suite. FastFurnace, FastSuite, FastWorkbench, LazyDFU, and FastMap are not represented as separate mods in this suite because a suitable standalone Fabric 26.3 server build was not pinned for them (FastMap is described as an internal Gluon subsystem). This is a server-side coverage subset, not a claim that every named Gluon component has an independent standalone equivalent.
+Gluon describes replacing Lithium/ServerCore, Alternate Current, Noisium, FerriteCore/ModernFix/LazyDFU, Krypton, and Clumps among its server-relevant components. It also lists EntityCulling, Particle Culling, EBE+, ImmediatelyFast, MoreCulling, and BadOptimizations; these are rendering/UI-oriented and are excluded from dedicated-server-only tests. FastFurnace, FastSuite, FastWorkbench, LazyDFU, and FastMap are not represented as separate mods because a suitable standalone Fabric 26.3 server build was not pinned for them (FastMap is described as an internal Gluon subsystem). This is a server-side coverage subset, not a claim that every named Gluon component has an independent standalone equivalent.
 
-The pinned Fabric API 0.169.4+26.3 is installed in the baseline and every candidate because Gluon's published Fabric mod metadata declares it as a required dependency. Keeping it common avoids giving Gluon an extra dependency that its controls lack.
+The pinned Fabric API 0.169.4+26.3 is installed in the baseline and every candidate because Gluon's published Fabric metadata declares it as a required dependency. Keeping it common avoids giving Gluon an extra dependency that its controls lack.
 
 ## Interpretation boundary
 
