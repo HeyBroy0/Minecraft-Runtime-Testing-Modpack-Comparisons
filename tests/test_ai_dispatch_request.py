@@ -49,7 +49,7 @@ class AiDispatchRequestTests(unittest.TestCase):
         path = self.write_request({
             "workflow": "reliability-study", "campaign": "mod-variability-sweep",
             "scenario": "redstone-clock", "tick_counts": "50000,10000,25000",
-            "repetitions": 8, "seed": 2026122703, "world_seed": "20261228",
+            "repetitions": 12, "seed": 2026122703, "world_seed": "20261228",
             "enable_jfr": False,
         })
         request = dispatcher.load_request(path, "reliability-study")
