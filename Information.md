@@ -27,6 +27,7 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric dedicated-
 |---|---|
 | Source paths, implementation, metrics, artifacts/data locations, tool choices | [Agent implementation reference](docs/agent-implementation-reference.md) |
 | Scheduling, pairing, statistics, validity | [Benchmark protocol](docs/benchmark-protocol.md) |
+| GitHub Actions limits, timeout budgeting, partial-run preservation | [GitHub Actions runtime](docs/github-actions-runtime.md) |
 | Workloads, telemetry, JFR, reliability design | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
 | Start a real benchmark through an AI GitHub integration | [AI workflow access](docs/ai-workflow-access.md) |
 | Human/local GitHub CLI setup or archive workflow | [GitHub-only readiness](docs/github-only-readiness.md) |
