@@ -12,6 +12,56 @@ from adapters import server
 
 class ServerAdapterTests(unittest.TestCase):
 
+    def test_parse_linux_cpu_set_ranges(self):
+        self.assertEqual(server.parse_cpu_set("0-3,6,8-9"), 7)
+        self.assertEqual(server.parse_cpu_set("2"), 1)
+        self.assertEqual(server.parse_cpu_set(""), 0)
+
+    def test_parse_cgroup_cpu_quota(self):
+        self.assertEqual(server.parse_cpu_quota("200000 100000"), 2.0)
+        self.assertIsNone(server.parse_cpu_quota("max 100000"))
+        with self.assertRaises(ValueError):
+            server.parse_cpu_quota("100000")
+
+    def test_add_cgroup_interval_metrics_reports_throttling_deltas(self):
+        start = {
+            "cpu_quota_cores": 4.0,
+            "cpuset_cpu_count": 4,
+            "cpu_usage_usec": 1_000_000,
+            "cpu_nr_periods": 100,
+            "cpu_nr_throttled": 4,
+            "cpu_throttled_usec": 200_000,
+            "cpu_pressure_some_total_usec": 50_000,
+            "memory_max_bytes": 8_000_000,
+            "memory_current_bytes": 3_000_000,
+            "memory_event_oom": 0,
+            "memory_event_oom_kill": 0,
+        }
+        end = {
+            "cpu_quota_cores": 4.0,
+            "cpuset_cpu_count": 4,
+            "cpu_usage_usec": 3_500_000,
+            "cpu_nr_periods": 160,
+            "cpu_nr_throttled": 19,
+            "cpu_throttled_usec": 1_100_000,
+            "cpu_pressure_some_total_usec": 450_000,
+            "memory_max_bytes": 8_000_000,
+            "memory_current_bytes": 3_500_000,
+            "memory_event_oom": 0,
+            "memory_event_oom_kill": 0,
+        }
+        metrics = {}
+        server.add_cgroup_interval_metrics(metrics, start, end)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_quota_cores"], 4.0)
+        self.assertEqual(metrics["benchmark_cgroup_cpuset_cpu_count"], 4)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_usage_seconds"], 2.5)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_throttled_seconds"], 0.9)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_throttled_periods"], 15)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_pressure_some_seconds"], 0.4)
+        self.assertEqual(metrics["benchmark_cgroup_memory_current_delta_bytes"], 500_000)
+
+
+
     def test_setup_acknowledgement_waits_for_all_delayed_success_messages(self):
         class FakeProcess:
             def poll(self):
