@@ -10,7 +10,8 @@ Documentation is task-scoped. Start with [Information.md](../Information.md); lo
 | Randomization, pairing, validity, statistics, worker controls | [Benchmark protocol](benchmark-protocol.md) |
 | Workload IDs, setup, telemetry, JFR, reliability study | [Multi-workload protocol](multi-workload-benchmarks.md) |
 | Automated drift, autocorrelation, host-resource diagnostics, and false-discovery controls | [Benchmark analysis](benchmark-analysis.md) |
-| Runner drift, cgroup telemetry, CPU allocation, parallel-workload designs | [Multithreaded benchmarks](multithreaded-benchmarks.md) |
+| Runner drift, cgroup telemetry, CPU allocation, parallel-workload designs | [Multithreaded benchmarks](multithreaded-benchmarks.md) · [Dimension and region workload designs](parallel-workload-designs.md) |
+| Warm-up kinetics, convergence, and post-warm-up reporting | [Warm-up measurement protocol](warmup-measurement-protocol.md) |
 | Public Actions quotas, per-job limits, cutoff and artifact recovery | [GitHub Actions runtime](github-actions-runtime.md) |
 | Dispatch from an AI GitHub integration | [AI workflow access](ai-workflow-access.md) |
 | Local GitHub CLI use, manual workflows, archive-based setup | [GitHub-only readiness](github-only-readiness.md) |
