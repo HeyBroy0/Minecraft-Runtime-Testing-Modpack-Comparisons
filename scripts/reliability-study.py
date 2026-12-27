@@ -131,10 +131,10 @@ def paired_observations(records, baseline):
                     "candidate_wall_seconds": cand["wall_seconds"],
                     "baseline_cpu_seconds": base["cpu_seconds"],
                     "candidate_cpu_seconds": cand["cpu_seconds"],
-                    "baseline_runner_wall_seconds": base["runner_wall_seconds"],
-                    "candidate_runner_wall_seconds": cand["runner_wall_seconds"],
-                    "baseline_full_process_cpu_seconds": base["full_process_cpu_seconds"],
-                    "candidate_full_process_cpu_seconds": cand["full_process_cpu_seconds"],
+                    "baseline_runner_wall_seconds": base.get("runner_wall_seconds"),
+                    "candidate_runner_wall_seconds": cand.get("runner_wall_seconds"),
+                    "baseline_full_process_cpu_seconds": base.get("full_process_cpu_seconds"),
+                    "candidate_full_process_cpu_seconds": cand.get("full_process_cpu_seconds"),
                 })
         grouped[tick_count] = {
             "observations": observations,
