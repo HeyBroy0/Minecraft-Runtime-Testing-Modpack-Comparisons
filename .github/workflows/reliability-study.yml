@@ -70,12 +70,12 @@ jobs:
       - name: Start workflow runtime clock
         run: echo "MCRT_WORKFLOW_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Require standing parent or legal-guardian EULA approval
+      - name: Require standing guardian authorization for Minecraft and Microsoft terms
         env:
           APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
         run: |
           if [[ "$APPROVED" != "true" ]]; then
-            echo "::error::Benchmark blocked. A parent/legal guardian must review the current Minecraft EULA and approve acceptance on the minor's behalf. After that one-time review, the guardian must set repository Actions variable MCRT_GUARDIAN_EULA_APPROVED to the exact value true. See docs/parent-guardian-approval.md."
+            echo "::error::Benchmark blocked. A parent/legal guardian must review the current Minecraft EULA (https://www.minecraft.net/en-us/eula) and Microsoft Services Agreement (https://www.microsoft.com/en-us/servicesagreement) and authorize benchmark runs on the minor's behalf. Set repository Actions variable MCRT_GUARDIAN_EULA_APPROVED to the exact value true after review. See docs/parent-guardian-approval.md."
             exit 1
           fi
 
