@@ -7,13 +7,178 @@
     {
       "id": "tick-sprint",
       "domain": "server-tick",
-      "description": "Initial server tick-sprint smoke test. Replace or extend with controlled workload scenarios.",
-      "setup_commands": [],
-      "setup_wait_seconds": 5,
+      "description": "Aggregate server tick throughput using 10,000 synthetic ticks.",
+      "setup_commands": [
+        "/gamerule doMobSpawning false",
+        "/time set day"
+      ],
+      "setup_wait_seconds": 1,
       "benchmark_command": "/tick sprint 10000",
       "measurement_timeout_seconds": 1800,
       "metric_patterns": {
-        "average_mspt": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+        "ticks_per_second": "Sprint completed with (?P<value>[0-9.]+) ticks per second, or [0-9.]+ ms per tick",
+        "server_reported_mspt_rounded": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+      },
+      "derived_metrics": {
+        "average_mspt": {
+          "operation": "reciprocal_scale",
+          "source_metric": "ticks_per_second",
+          "scale": 1000
+        }
+      },
+      "workload_type": "server-tick",
+      "parameters": {
+        "synthetic_ticks": 10000
+      }
+    },
+    {
+      "id": "entity-ai",
+      "domain": "server-tick",
+      "workload_type": "entity-ai",
+      "description": "36 persistent villagers spread across a fixed 24-block radius; measure server tick throughput while their AI and entity logic execute.",
+      "setup_commands": [
+        "/gamerule doMobSpawning false",
+        "/gamerule doDaylightCycle false",
+        "/time set day",
+        "/summon minecraft:villager -7 90 -7 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -4 90 -7 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -1 90 -7 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 2 90 -7 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 5 90 -7 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 8 90 -7 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -7 90 -4 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -4 90 -4 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -1 90 -4 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 2 90 -4 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 5 90 -4 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 8 90 -4 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -7 90 -1 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -4 90 -1 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -1 90 -1 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 2 90 -1 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 5 90 -1 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 8 90 -1 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -7 90 2 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -4 90 2 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -1 90 2 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 2 90 2 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 5 90 2 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 8 90 2 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -7 90 5 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -4 90 5 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -1 90 5 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 2 90 5 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 5 90 5 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 8 90 5 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -7 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -4 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager -1 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 2 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 5 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/summon minecraft:villager 8 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
+        "/spreadplayers 0 0 2 24 false @e[type=minecraft:villager,tag=mcrt_entity_load]"
+      ],
+      "setup_wait_seconds": 3,
+      "benchmark_command": "/tick sprint 10000",
+      "measurement_timeout_seconds": 1800,
+      "metric_patterns": {
+        "ticks_per_second": "Sprint completed with (?P<value>[0-9.]+) ticks per second, or [0-9.]+ ms per tick",
+        "server_reported_mspt_rounded": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+      },
+      "derived_metrics": {
+        "average_mspt": {
+          "operation": "reciprocal_scale",
+          "source_metric": "ticks_per_second",
+          "scale": 1000
+        }
+      },
+      "parameters": {
+        "villager_count": 36,
+        "spread_radius_blocks": 24,
+        "synthetic_ticks": 10000
+      }
+    },
+    {
+      "id": "redstone-clock",
+      "domain": "server-tick",
+      "workload_type": "redstone",
+      "description": "Twelve independent pairs of adjacent observers facing each other, forming continuously cycling observer clocks during the tick sprint.",
+      "setup_commands": [
+        "/setblock -18 80 0 minecraft:observer[facing=east]",
+        "/setblock -17 80 0 minecraft:observer[facing=west]",
+        "/setblock -15 80 0 minecraft:observer[facing=east]",
+        "/setblock -14 80 0 minecraft:observer[facing=west]",
+        "/setblock -12 80 0 minecraft:observer[facing=east]",
+        "/setblock -11 80 0 minecraft:observer[facing=west]",
+        "/setblock -9 80 0 minecraft:observer[facing=east]",
+        "/setblock -8 80 0 minecraft:observer[facing=west]",
+        "/setblock -6 80 0 minecraft:observer[facing=east]",
+        "/setblock -5 80 0 minecraft:observer[facing=west]",
+        "/setblock -3 80 0 minecraft:observer[facing=east]",
+        "/setblock -2 80 0 minecraft:observer[facing=west]",
+        "/setblock 0 80 0 minecraft:observer[facing=east]",
+        "/setblock 1 80 0 minecraft:observer[facing=west]",
+        "/setblock 3 80 0 minecraft:observer[facing=east]",
+        "/setblock 4 80 0 minecraft:observer[facing=west]",
+        "/setblock 6 80 0 minecraft:observer[facing=east]",
+        "/setblock 7 80 0 minecraft:observer[facing=west]",
+        "/setblock 9 80 0 minecraft:observer[facing=east]",
+        "/setblock 10 80 0 minecraft:observer[facing=west]",
+        "/setblock 12 80 0 minecraft:observer[facing=east]",
+        "/setblock 13 80 0 minecraft:observer[facing=west]",
+        "/setblock 15 80 0 minecraft:observer[facing=east]",
+        "/setblock 16 80 0 minecraft:observer[facing=west]"
+      ],
+      "setup_wait_seconds": 3,
+      "benchmark_command": "/tick sprint 10000",
+      "measurement_timeout_seconds": 1800,
+      "metric_patterns": {
+        "ticks_per_second": "Sprint completed with (?P<value>[0-9.]+) ticks per second, or [0-9.]+ ms per tick",
+        "server_reported_mspt_rounded": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+      },
+      "derived_metrics": {
+        "average_mspt": {
+          "operation": "reciprocal_scale",
+          "source_metric": "ticks_per_second",
+          "scale": 1000
+        }
+      },
+      "parameters": {
+        "observer_clock_pairs": 12,
+        "observer_count": 24,
+        "synthetic_ticks": 10000
+      }
+    },
+    {
+      "id": "chunk-generation",
+      "domain": "server-tick",
+      "workload_type": "chunk-generation",
+      "description": "Force-load a 15×15 chunk square (225 chunks) around the fixed origin, generating missing terrain, then sprint 10,000 ticks while that region remains loaded.",
+      "setup_commands": [
+        "/gamerule doMobSpawning false",
+        "/time set day"
+      ],
+      "setup_wait_seconds": 0,
+      "benchmark_commands": [
+        "/forceload add -112 -112 112 112",
+        "/tick sprint 10000"
+      ],
+      "measurement_timeout_seconds": 1800,
+      "metric_patterns": {
+        "ticks_per_second": "Sprint completed with (?P<value>[0-9.]+) ticks per second, or [0-9.]+ ms per tick",
+        "server_reported_mspt_rounded": "Sprint completed with [0-9.]+ ticks per second, or (?P<value>[0-9.]+) ms per tick"
+      },
+      "derived_metrics": {
+        "average_mspt": {
+          "operation": "reciprocal_scale",
+          "source_metric": "ticks_per_second",
+          "scale": 1000
+        }
+      },
+      "parameters": {
+        "chunks_requested": 225,
+        "chunk_grid_width": 15,
+        "synthetic_ticks": 10000
       }
     }
   ],

@@ -23,6 +23,23 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(paired["paired_blocks"], 2)
         self.assertEqual(paired["median_candidate_minus_baseline"], -2.5)
         self.assertAlmostEqual(paired["median_percent_change_vs_baseline"], -11.8181818182)
+        self.assertEqual(len(paired["block_observations"]), 2)
+        self.assertEqual(paired["block_observations"][0]["candidate_minus_baseline"], -2)
+        self.assertIn("sample_stddev", report["configurations"]["baseline"]["metrics"]["mspt"])
+
+    def test_multiple_workloads_are_analyzed_separately(self):
+        rows = [
+            {"config_id": "baseline", "scenario_id": "ticks", "block": 1, "metrics": {"average_mspt": 20}},
+            {"config_id": "candidate", "scenario_id": "ticks", "block": 1, "metrics": {"average_mspt": 18}},
+            {"config_id": "baseline", "scenario_id": "entities", "block": 1, "metrics": {"average_mspt": 50}},
+            {"config_id": "candidate", "scenario_id": "entities", "block": 1, "metrics": {"average_mspt": 40}},
+        ]
+        report = analyze(rows, "baseline")
+        self.assertEqual(set(report["scenario_reports"]), {"ticks", "entities"})
+        tick_delta = report["scenario_reports"]["ticks"]["paired_differences"]["candidate"]["average_mspt"]["median_candidate_minus_baseline"]
+        entity_delta = report["scenario_reports"]["entities"]["paired_differences"]["candidate"]["average_mspt"]["median_candidate_minus_baseline"]
+        self.assertEqual(tick_delta, -2)
+        self.assertEqual(entity_delta, -10)
 
     def test_invalid_runs_are_reported_but_excluded_from_statistics(self):
         rows = [

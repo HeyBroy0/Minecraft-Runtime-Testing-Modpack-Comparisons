@@ -1,0 +1,169 @@
+name: Build and run tick-count vs block-count reliability study
+
+on:
+  workflow_dispatch:
+    inputs:
+      campaign:
+        description: Comparison to build and benchmark
+        required: true
+        default: lithium-vs-gluon
+        type: choice
+        options:
+          - lithium-vs-gluon
+          - suite-vs-gluon
+      scenario:
+        description: Workload scenario whose sprint length will vary
+        required: true
+        default: tick-sprint
+        type: string
+      tick_counts:
+        description: Comma-separated synthetic tick counts (at least two)
+        required: true
+        default: "10000,25000,50000"
+        type: string
+      repetitions:
+        description: Randomized paired blocks at each tick-count level
+        required: true
+        default: 12
+        type: number
+      seed:
+        description: Reproducible randomization seed
+        required: true
+        default: 20261228
+        type: number
+      world_seed:
+        description: Shared Minecraft world seed for both comparison packs
+        required: true
+        default: "20261228"
+        type: string
+      enable_jfr:
+        description: Capture detailed Java Flight Recorder profiles (diagnostic; adds overhead)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcrt-reliability-study-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  reliability-study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      MCRT_CAMPAIGN: ${{ inputs.campaign }}
+      MCRT_SCENARIO: ${{ inputs.scenario }}
+      MCRT_TICK_COUNTS: ${{ inputs.tick_counts }}
+      MCRT_REPETITIONS: ${{ inputs.repetitions }}
+      MCRT_SEED: ${{ inputs.seed }}
+      MCRT_WORLD_SEED: ${{ inputs.world_seed }}
+      MCRT_ENABLE_JFR: ${{ inputs.enable_jfr }}
+      MCRT_JFR_SETTINGS: profile
+      MCRT_BUILD_CONFIG: ${{ inputs.campaign == 'suite-vs-gluon' && 'configs/server-build-suite.json' || 'configs/server-build-gluon.json' }}
+      MCRT_TEMPLATE_MATRIX: ${{ inputs.campaign == 'suite-vs-gluon' && 'configs/server-matrix-suite.json' || 'configs/server-matrix.json' }}
+      MCRT_MATRIX: build/server-packs/server-matrix.json
+      MCRT_STUDY_MATRIX: build/server-packs/reliability-study-matrix.json
+    steps:
+      - name: Start workflow runtime clock
+        run: echo "MCRT_WORKFLOW_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Require standing parent or legal-guardian EULA approval
+        env:
+          APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
+        run: |
+          if [[ "$APPROVED" != "true" ]]; then
+            echo "::error::Benchmark blocked. A parent/legal guardian must review the current Minecraft EULA and approve acceptance on the minor's behalf. After that one-time review, the guardian must set repository Actions variable MCRT_GUARDIAN_EULA_APPROVED to the exact value true. See docs/parent-guardian-approval.md."
+            exit 1
+          fi
+
+      - name: Check out benchmark harness
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Validate build inputs and harness
+        run: |
+          python scripts/validate_matrix.py "$MCRT_TEMPLATE_MATRIX" --allow-template
+          python -m compileall -q scripts adapters tests
+          python -m unittest discover -s tests -v
+
+      - name: Build matched local Fabric packs
+        run: |
+          python scripts/build_server_packs.py \
+            --config "$MCRT_BUILD_CONFIG" \
+            --template-matrix "$MCRT_TEMPLATE_MATRIX" \
+            --output-dir build/server-packs \
+            --world-seed "$MCRT_WORLD_SEED" \
+            --source-revision "$GITHUB_SHA" \
+            --guardian-approved-eula
+
+      - name: Validate generated pack matrix
+        run: python scripts/validate_matrix.py "$MCRT_MATRIX"
+
+      - name: Expand workload across sprint lengths and create randomized schedule
+        run: |
+          python scripts/create-reliability-study.py \
+            --matrix "$MCRT_MATRIX" \
+            --scenario "$MCRT_SCENARIO" \
+            --tick-counts "$MCRT_TICK_COUNTS" \
+            --repetitions "$MCRT_REPETITIONS" \
+            --seed "$MCRT_SEED" \
+            --output-matrix "$MCRT_STUDY_MATRIX" \
+            --output-schedule schedule.json
+          python scripts/validate_matrix.py "$MCRT_STUDY_MATRIX"
+
+      - name: Run randomized blocks sequentially on one worker
+        env:
+          MCRT_MATRIX: build/server-packs/reliability-study-matrix.json
+        run: |
+          python scripts/run-schedule.py \
+            --schedule schedule.json \
+            --adapter "python adapters/server.py" \
+            --output-dir results/raw
+
+      - name: Analyze run measurements and repeatability
+        if: always()
+        env:
+          MCRT_MATRIX: build/server-packs/reliability-study-matrix.json
+        run: |
+          if [[ -f "$MCRT_MATRIX" ]] && compgen -G "results/raw/r*.json" > /dev/null; then
+            BASELINE="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_MATRIX"], encoding="utf-8"))["baseline_config"])')"
+            python scripts/analyze.py \
+              --results results/raw \
+              --baseline "$BASELINE" \
+              --output results/analysis.json
+            python scripts/reliability-study.py \
+              --results results/raw \
+              --baseline "$BASELINE" \
+              --seed "$MCRT_SEED" \
+              --json-output results/reliability-analysis.json \
+              --markdown-output results/reliability-analysis.md
+          else
+            echo "No raw run results were available for analysis."
+          fi
+
+      - name: Upload raw telemetry, JFR profiles, schedule and build manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcrt-reliability-${{ env.MCRT_CAMPAIGN }}-${{ github.run_id }}
+          path: |
+            results/
+            schedule.json
+            build/server-packs/build-manifest.json
+            build/server-packs/server-matrix.json
+            build/server-packs/reliability-study-matrix.json
+          if-no-files-found: warn
+          retention-days: 90

@@ -1,0 +1,76 @@
+{
+  "minecraft_version": "26.3",
+  "java_version": "25",
+  "fabric_loader_version": "0.20.1",
+  "fabric_installer_version": "2.0.1",
+  "java_heap_gb": 2,
+  "bootstrap_timeout_seconds": 900,
+  "server_startup_timeout_seconds": 900,
+  "server_properties": {
+    "server-port": "25565",
+    "online-mode": "true",
+    "server-ip": "127.0.0.1",
+    "difficulty": "normal",
+    "gamemode": "survival",
+    "max-players": "1",
+    "view-distance": "6",
+    "simulation-distance": "6",
+    "spawn-protection": "0",
+    "enable-command-block": "true",
+    "pvp": "false",
+    "allow-flight": "true",
+    "max-tick-time": "60000"
+  },
+  "common_mods": [
+    {
+      "name": "Fabric API",
+      "slug": "fabric-api",
+      "project_id": "P7dR8mSH",
+      "version_id": "wlxCP3za",
+      "version_number": "0.169.4+26.3",
+      "provided_dependency_ids": [
+        "P7dR8mSH",
+        "wlxCP3za"
+      ]
+    }
+  ],
+  "campaign_id": "lithium-vs-gluon",
+  "baseline_id": "baseline",
+  "candidate_template_id": "candidate-example",
+  "profiles": [
+    {
+      "id": "candidate-lithium",
+      "template_id": "candidate-example",
+      "description": "Fabric API common base plus Lithium 0.26.6 only.",
+      "mods": [
+        {
+          "name": "Lithium",
+          "slug": "lithium",
+          "project_id": "gvQqBUqZ",
+          "version_id": "W9og9eYF",
+          "version_number": "mc26.3-0.26.6-fabric",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-gluon",
+      "template_id": "candidate-example",
+      "description": "Fabric API common base plus Gluon Fabric 3.0.1 only.",
+      "mods": [
+        {
+          "name": "Gluon",
+          "source": "curseforge",
+          "project_id": 1508245,
+          "file_id": 9964962,
+          "filename": "Gluon-Fabric-3.0.1.jar",
+          "mod_id": "gluon",
+          "version_number": "3.0.1"
+        }
+      ]
+    }
+  ]
+}

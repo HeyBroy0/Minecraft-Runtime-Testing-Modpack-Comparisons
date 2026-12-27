@@ -1,0 +1,150 @@
+# Four-workload benchmark results — December 26, 2026
+
+## Outcome and run integrity
+
+Both comparisons completed successfully on separate GitHub-hosted runners. Each campaign had three configurations, four workloads, and three randomized blocks:
+
+`3 configurations × 4 workloads × 3 blocks = 36 server runs per campaign`.
+
+| Campaign | GitHub Actions run | Planned | Successful | Failed | Host CPU |
+|---|---|---:|---:|---:|---|
+| Baseline vs Lithium vs Gluon | [52021082895](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895) | 36 | 36 | 0 | AMD EPYC 9V74 |
+| Baseline vs server suite vs Gluon | [52021085575](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575) | 36 | 36 | 0 | Intel Xeon Platinum 8573C |
+
+Each workload has nine valid observations per campaign (three configurations × three blocks). Both jobs passed pack building, generated-matrix validation, schedule generation, benchmark execution, timing capture, analysis, report rendering, and artifact upload.
+
+The two Actions runners had different host CPU models. Therefore, **compare candidates only against their own campaign baseline**. Do not compare absolute MSPT, TPS, CPU, or RSS between the two campaigns.
+
+## Workloads
+
+1. **tick-sprint** — `/tick sprint 10000` on a clean generated server world.
+2. **entity-ai** — 36 persistent villagers spread over a fixed 24-block radius, followed by the tick sprint.
+3. **redstone-clock** — 12 pairs of opposing observers (24 observers total) form continuously updating observer clocks, followed by the tick sprint.
+4. **chunk-generation** — force-load a 15×15 chunk square (225 chunks) around the origin, then perform the tick sprint while those chunks remain loaded. The forceload command is included in the measured command interval.
+
+Each scheduled observation starts a fresh server process and copies its configuration pack/world snapshot. Setup from one run does not leak into the next. The schedule randomizes configuration order within each workload/block and workload order within each block.
+
+## How to read the comparisons
+
+The percentages below are paired per-block changes in derived MSPT. **Negative means lower MSPT (faster); positive means higher MSPT (slower).** The summary is the median of the three paired percentages, not a percentage calculated from separately pooled medians.
+
+Derived MSPT is `1000 / integer ticks-per-second`. The original two-decimal MSPT text is retained for audit, but six displayed decimal places do not mean six-decimal instrument accuracy.
+
+## Campaign 1 — baseline vs Lithium vs Gluon
+
+| Workload | Lithium vs baseline | Gluon vs baseline | Gluon vs Lithium |
+|---|---:|---:|---:|
+| Tick-sprint | **-6.88%** | **-12.52%** | **-24.47%** |
+| Entity AI | **-14.67%** | **+13.34%** | **+32.83%** |
+| Redstone clock | **-13.22%** | **-20.02%** | **-7.85%** |
+| Chunk generation | **-24.36%** | **-11.85%** | **+11.82%** |
+
+### Per-block variation
+
+| Workload | Lithium vs baseline, blocks 1 / 2 / 3 | Gluon vs baseline, blocks 1 / 2 / 3 |
+|---|---|---|
+| Tick-sprint | +23.63%, -19.00%, -6.88% | -6.62%, -39.55%, -12.52% |
+| Entity AI | -14.67%, -20.99%, -5.10% | +13.34%, -30.15%, +70.06% |
+| Redstone clock | -16.03%, +5.88%, -13.22% | -4.99%, -21.53%, -20.02% |
+| Chunk generation | -24.36%, -26.55%, -20.51% | -11.85%, -17.87%, -11.71% |
+
+**Interpretation:** Lithium was faster than its baseline by the paired median on all four workloads, although its tick-sprint result varied by block. Gluon beat baseline on tick-sprint, redstone, and chunk generation, but was slower on the entity-AI workload by the paired median. Directly against Lithium, Gluon was faster on tick-sprint and redstone, but slower on entity AI and chunk generation. This is workload-specific: there is no single winner across every test.
+
+Entity AI is especially noisy: Gluon’s paired changes against baseline ranged from 30.15% faster to 70.06% slower. Three blocks are insufficient to settle that result.
+
+## Campaign 2 — baseline vs server optimization suite vs Gluon
+
+The suite arm contains the eight pinned primary server-side replacements (Lithium, ServerCore, Alternate Current, Fast Noise, FerriteCore, ModernFix-mVUS, Krypton, and Clumps), plus Fast Noise’s required ZConfig library. Rendering/UI-only replacements are excluded from a dedicated-server test. See [the scope and version notes](gluon-comparison-scope.md).
+
+| Workload | Server suite vs baseline-suite | Gluon vs baseline-suite | Gluon vs server suite |
+|---|---:|---:|---:|
+| Tick-sprint | **-38.48%** | **-18.96%** | **+31.73%** |
+| Entity AI | **-35.22%** | **-20.38%** | **+13.52%** |
+| Redstone clock | **-32.60%** | **-29.71%** | **+0.18%** |
+| Chunk generation | **-19.86%** | **-13.22%** | **+8.29%** |
+
+### Per-block variation
+
+| Workload | Server suite vs baseline-suite, blocks 1 / 2 / 3 | Gluon vs baseline-suite, blocks 1 / 2 / 3 |
+|---|---|---|
+| Tick-sprint | -62.47%, -38.48%, -15.71% | -48.70%, -18.96%, -5.65% |
+| Entity AI | -37.66%, +1.79%, -35.22% | -29.23%, +13.65%, -20.38% |
+| Redstone clock | -33.03%, -29.83%, -32.60% | -40.95%, -29.71%, -29.21% |
+| Chunk generation | -19.86%, -15.75%, -28.97% | -13.22%, -9.89%, -19.22% |
+
+**Interpretation:** The server optimization suite had lower derived MSPT than its baseline and Gluon on all four workloads by the median of paired blocks. The direct gap was smallest on redstone (0.18%, effectively a tie at this sample size), and larger on tick-sprint (31.73% higher MSPT for Gluon than for the suite). The suite was also ahead on entity AI and chunk generation. However, one block per workload can still move these medians substantially; keep this as an initial result rather than a final ranking.
+
+The suite campaign’s tick-sprint baseline was notably unstable: block 1 had 16,813 TPS, compared with 29,109 and about 31,160 TPS in the later blocks. That helps explain the large block-to-block spread in baseline-relative comparisons.
+
+## Median derived MSPT by configuration
+
+Values below are per-configuration medians across three observations, shown for descriptive context. Paired percentages above are the better basis for comparisons because configurations are paired within each block.
+
+### Campaign 1
+
+| Workload | Baseline | Lithium | Gluon |
+|---|---:|---:|---:|
+| Tick-sprint | 0.033187 ms | 0.030974 ms | 0.023396 ms |
+| Entity AI | 0.020771 ms | 0.017725 ms | 0.023543 ms |
+| Redstone clock | 0.024275 ms | 0.024773 ms | 0.023064 ms |
+| Chunk generation | 0.861326 ms | 0.651466 ms | 0.729395 ms |
+
+### Campaign 2
+
+| Workload | Baseline-suite | Server suite | Gluon |
+|---|---:|---:|---:|
+| Tick-sprint | 0.034354 ms | 0.022320 ms | 0.030278 ms |
+| Entity AI | 0.032156 ms | 0.022680 ms | 0.025685 ms |
+| Redstone clock | 0.035611 ms | 0.023850 ms | 0.024686 ms |
+| Chunk generation | 0.964320 ms | 0.772798 ms | 0.836820 ms |
+
+## Runner time and timeout headroom
+
+The workflow records three different durations:
+
+- **Execution-loop time** — the time to run all 36 server observations sequentially.
+- **Runner timing capture** — measured from the first workflow clock step through the timing report, before artifact upload and cleanup.
+- **GitHub Actions wall time** — from the Actions run start timestamp to job completion, including setup and post-run cleanup.
+
+| Timing | Baseline/Lithium/Gluon | Baseline/suite/Gluon |
+|---|---:|---:|
+| Execution-loop time | **618.1 s** (10m 18s) | **699.6 s** (11m 40s) |
+| Runner time at timing capture | **644.8 s** (10m 45s) | **727.3 s** (12m 07s) |
+| Full Actions wall time | **652 s** (10m 52s) | **739 s** (12m 19s) |
+| Mean per-server-run wall time | 17.17 s | 19.43 s |
+| P90 per-server-run wall time | 29.04 s | 33.42 s |
+| Slowest workload (mean per run) | Chunk generation: 28.82 s | Chunk generation: 33.32 s |
+
+### Estimated additional blocks before the six-hour timeout
+
+Each additional full block needs 12 server runs (3 configurations × 4 workloads). The timing estimator applies a 10% safety margin to the observed mean or P90 per-run time and divides the time remaining at capture by that estimated block duration.
+
+| Estimate | Baseline/Lithium/Gluon | Baseline/suite/Gluon |
+|---|---:|---:|
+| Time remaining at timing capture | 5h 49m 15s | 5h 47m 53s |
+| Estimated seconds per full block, mean-based + 10% | 226.6 s | 256.5 s |
+| Estimated additional blocks, mean-based | **92** | **81** |
+| Estimated seconds per full block, P90-based + 10% | 383.3 s | 441.1 s |
+| Estimated additional blocks, P90-based | **54** | **47** |
+| Estimated total blocks including the 3 already run, P90-based | **57** | **50** |
+
+For planning, use the lower, P90-based estimate: roughly **47 additional full blocks** on the slower suite runner, or 54 on the Lithium runner, if future workloads resemble this batch. The mean-based estimate is more optimistic. These are not guarantees: future chunk-generation jobs, runner contention, startup failures, or a different workload mix can alter the distribution. The estimate also uses measured server-run durations and a 10% margin; a new Actions run incurs fixed setup/build overhead again.
+
+## Resource measurements
+
+The raw JSON contains per-run server startup, workload setup, benchmark-command time, child-process CPU time, and peak resident memory. Child CPU time spans the whole Minecraft server process (startup through stop), not only the benchmark command. Per-workload CPU/RSS paired comparisons are available in each run’s `results/analysis.json`.
+
+## Limitations and next steps
+
+- Each workload has only three randomized blocks. Increase to 10–20+ blocks before drawing firm conclusions, especially for entity AI and the tick-sprint baseline outlier.
+- MSPT is derived from the integer TPS field; additional decimal places are useful for calculation and display but do not add timer resolution.
+- The workloads isolate four dedicated-server domains. They do not cover real-client networking, player interaction, rendering/UI performance, or every Gluon subsystem. Real-client networking needs a separate protocol-aware client harness.
+- The two campaigns ran on different CPU models. Their absolute times are not directly comparable; only within-campaign paired comparisons are appropriate.
+- The existing parent/legal-guardian EULA approval gate remained enabled and was passed for both Actions runs.
+
+## Raw runs and artifacts
+
+- [Baseline vs Lithium vs Gluon — 36 runs](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895) · [artifact](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895/artifacts/17940449935)
+- [Baseline vs server suite vs Gluon — 36 runs](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575) · [artifact](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575/artifacts/17940458777)
+
+Each artifact includes the randomized schedule, host information, 36 raw JSON observations, per-run server logs, execution summary, runner-timing report, and workload-separated analysis.

@@ -11,6 +11,56 @@ from adapters import server
 
 
 class ServerAdapterTests(unittest.TestCase):
+    @unittest.skipUnless(Path("/proc").is_dir(), "Linux procfs is required")
+    def test_process_snapshot_includes_process_tree_counters(self):
+        snapshot = server.read_process_snapshot(os.getpid())
+        self.assertIsNotNone(snapshot)
+        self.assertGreaterEqual(snapshot["process_count"], 1)
+        self.assertGreaterEqual(snapshot["cpu_seconds"], 0)
+        self.assertGreaterEqual(snapshot["minor_page_faults"], 0)
+        self.assertGreaterEqual(snapshot["thread_count"], 1)
+        self.assertGreaterEqual(snapshot["rss_bytes"], 0)
+
+    def test_persisted_chunk_counter_counts_terrain_region_slots_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            terrain = root / "world" / "region"
+            poi = root / "world" / "poi"
+            terrain.mkdir(parents=True)
+            poi.mkdir(parents=True)
+            header = bytearray(4096)
+            header[0:3] = (2).to_bytes(3, "big")
+            header[4:7] = (3).to_bytes(3, "big")
+            (terrain / "r.0.0.mca").write_bytes(header)
+            # POI is a separate per-chunk data table, not another terrain chunk.
+            (poi / "r.0.0.mca").write_bytes(header)
+            self.assertEqual(server.count_persisted_region_chunks(root), 2)
+
+    @unittest.skipUnless(Path("/proc").is_dir(), "Linux procfs is required")
+    def test_process_snapshot_includes_process_tree_counters(self):
+        snapshot = server.read_process_snapshot(os.getpid())
+        self.assertIsNotNone(snapshot)
+        self.assertGreaterEqual(snapshot["process_count"], 1)
+        self.assertGreaterEqual(snapshot["cpu_seconds"], 0)
+        self.assertGreaterEqual(snapshot["minor_page_faults"], 0)
+        self.assertGreaterEqual(snapshot["thread_count"], 1)
+        self.assertGreaterEqual(snapshot["rss_bytes"], 0)
+
+    def test_persisted_chunk_counter_counts_terrain_region_slots_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            terrain = root / "world" / "region"
+            poi = root / "world" / "poi"
+            terrain.mkdir(parents=True)
+            poi.mkdir(parents=True)
+            header = bytearray(4096)
+            header[0:3] = (2).to_bytes(3, "big")
+            header[4:7] = (3).to_bytes(3, "big")
+            (terrain / "r.0.0.mca").write_bytes(header)
+            # These are separate per-chunk data tables, not additional chunks.
+            (poi / "r.0.0.mca").write_bytes(header)
+            self.assertEqual(server.count_persisted_region_chunks(root), 2)
+
     def test_end_to_end_with_fake_console_server(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -21,7 +71,7 @@ class ServerAdapterTests(unittest.TestCase):
                 "import sys\n"
                 "print('READY', flush=True)\n"
                 "for line in sys.stdin:\n"
-                "    if line.strip() == 'bench': print('MSPT: 2.5', flush=True)\n"
+                "    if line.strip() == 'bench': print('Sprint completed with 400 ticks per second, or 2.50 ms per tick', flush=True)\n"
                 "    if line.strip() == 'stop': break\n",
                 encoding="utf-8"
             )
@@ -47,7 +97,18 @@ class ServerAdapterTests(unittest.TestCase):
                     "setup_wait_seconds": 0,
                     "benchmark_command": "bench",
                     "measurement_timeout_seconds": 10,
-                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"}
+                    "metric_patterns": {
+                        "ticks_per_second": r"Sprint completed with (?P<value>[0-9.]+) ticks per second",
+                        "server_reported_mspt_rounded": r"or (?P<value>[0-9.]+) ms per tick"
+                    },
+                    "derived_metrics": {
+                        "average_mspt": {
+                            "operation": "reciprocal_scale",
+                            "source_metric": "ticks_per_second",
+                            "scale": 1000.0
+                        }
+                    },
+                    "parameters": {"synthetic_ticks": 1000}
                 }]
             }
             matrix_path = root / "matrix.json"
@@ -69,7 +130,16 @@ class ServerAdapterTests(unittest.TestCase):
                 finally:
                     os.chdir(previous)
             result = json.loads((output / "r0001.json").read_text(encoding="utf-8"))
-            self.assertEqual(result["metrics"]["mspt"], 2.5)
+            self.assertEqual(result["metrics"]["average_mspt"], 2.5)
+            self.assertEqual(result["metrics"]["server_reported_mspt_rounded"], 2.5)
+            self.assertGreaterEqual(result["metrics"]["server_startup_seconds"], 0)
+            self.assertGreaterEqual(result["metrics"]["benchmark_measurement_seconds"], 0)
+            self.assertGreaterEqual(result["metrics"]["server_process_cpu_seconds"], 0)
+            self.assertIn("benchmark_process_cpu_seconds", result["metrics"])
+            self.assertIn("benchmark_process_minor_page_faults", result["metrics"])
+            self.assertEqual(result["metrics"]["synthetic_ticks_completed"], 1000)
+            self.assertGreater(result["metrics"]["synthetic_ticks_per_wall_second"], 0)
+            self.assertGreater(result["metrics"]["server_process_peak_rss_bytes"], 0)
             self.assertTrue(result["valid"])
             self.assertTrue((output / "r0001.server.log").is_file())
 

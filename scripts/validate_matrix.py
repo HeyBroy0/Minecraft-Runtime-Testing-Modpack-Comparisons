@@ -97,8 +97,16 @@ def validate(data):
             ):
                 errors.append(f"{scenario_id}: baseline_config '{baseline}' is not enabled for domain '{domain}'")
 
-        if not isinstance(scenario.get("benchmark_command"), str) or not scenario["benchmark_command"].strip():
-            errors.append(f"{scenario_id}: benchmark_command is required")
+        single_command = scenario.get("benchmark_command")
+        multiple_commands = scenario.get("benchmark_commands")
+        valid_single = isinstance(single_command, str) and bool(single_command.strip())
+        valid_multiple = (
+            isinstance(multiple_commands, list)
+            and bool(multiple_commands)
+            and all(isinstance(command, str) and command.strip() for command in multiple_commands)
+        )
+        if not valid_single and not valid_multiple:
+            errors.append(f"{scenario_id}: benchmark_command or non-empty benchmark_commands is required")
         setup_commands = scenario.get("setup_commands", [])
         if not isinstance(setup_commands, list) or any(not isinstance(command, str) or not command.strip() for command in setup_commands):
             errors.append(f"{scenario_id}: setup_commands must be an array of non-empty strings")
@@ -121,6 +129,23 @@ def validate(data):
                     errors.append(f"{scenario_id}.{name}: regex needs a capture group or named 'value' group")
             except re.error as exc:
                 errors.append(f"{scenario_id}.{name}: invalid regex: {exc}")
+
+        derived_metrics = scenario.get("derived_metrics", {})
+        if not isinstance(derived_metrics, dict):
+            errors.append(f"{scenario_id}: derived_metrics must be an object")
+        else:
+            for derived_name, definition in derived_metrics.items():
+                if not isinstance(definition, dict):
+                    errors.append(f"{scenario_id}.{derived_name}: derived metric definition must be an object")
+                    continue
+                if definition.get("operation") != "reciprocal_scale":
+                    errors.append(f"{scenario_id}.{derived_name}: unsupported derived metric operation")
+                source_metric = definition.get("source_metric")
+                if source_metric not in patterns:
+                    errors.append(f"{scenario_id}.{derived_name}: source_metric must name a captured metric")
+                scale = definition.get("scale")
+                if not is_number(scale) or scale <= 0:
+                    errors.append(f"{scenario_id}.{derived_name}: scale must be a positive number")
 
     for config in configs:
         if not isinstance(config, dict):

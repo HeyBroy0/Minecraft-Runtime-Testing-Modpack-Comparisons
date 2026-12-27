@@ -48,14 +48,25 @@ class MatrixValidationTests(unittest.TestCase):
     def test_checked_in_tick_sprint_pattern_matches_minecraft_26_3_output(self):
         matrix_path = Path(__file__).resolve().parents[1] / "configs" / "server-matrix.json"
         matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
-        pattern = matrix["scenarios"][0]["metric_patterns"]["average_mspt"]
+        scenario = matrix["scenarios"][0]
+        pattern = scenario["metric_patterns"]["ticks_per_second"]
         line = "Sprint completed with 1375 ticks per second, or 0.73 ms per tick"
         match = re.search(pattern, line)
         self.assertIsNotNone(match)
-        self.assertEqual(float(match.group("value")), 0.73)
+        self.assertEqual(float(match.group("value")), 1375.0)
+        self.assertEqual(scenario["derived_metrics"]["average_mspt"]["source_metric"], "ticks_per_second")
 
     def test_valid_matrix(self):
         self.assertEqual(validate(sample_matrix()), [])
+
+    def test_accepts_multi_command_workload(self):
+        matrix = sample_matrix()
+        matrix["scenarios"][0].pop("benchmark_command")
+        matrix["scenarios"][0]["benchmark_commands"] = [
+            "/forceload add -112 -112 112 112",
+            "/tick sprint 10000",
+        ]
+        self.assertEqual(validate(matrix), [])
 
     def test_rejects_missing_checksum_and_capture_group(self):
         matrix = sample_matrix()

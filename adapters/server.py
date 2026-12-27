@@ -9,6 +9,7 @@ import json
 import os
 import queue
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -132,6 +133,196 @@ def output_reader(stream, lines, log_path):
             lines.put(line.rstrip("\r\n"))
 
 
+
+
+def _read_one_process_snapshot(pid, captured_at):
+    proc = Path("/proc") / str(pid)
+    try:
+        raw_stat = (proc / "stat").read_text(encoding="utf-8")
+        # The comm field is parenthesized and may itself contain spaces or ')'.
+        tail = raw_stat[raw_stat.rfind(")") + 1:].strip().split()
+        if len(tail) < 22:
+            return None
+        ticks_per_second = float(os.sysconf("SC_CLK_TCK"))
+        page_size = int(os.sysconf("SC_PAGE_SIZE"))
+        snapshot = {
+            "pid": int(pid),
+            "captured_monotonic": captured_at,
+            "cpu_seconds": (int(tail[11]) + int(tail[12])) / ticks_per_second,
+            "minor_page_faults": int(tail[7]),
+            "major_page_faults": int(tail[9]),
+            "thread_count": int(tail[17]),
+            "rss_bytes": max(0, int(tail[21])) * page_size,
+        }
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+    try:
+        for line in (proc / "status").read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition(":")
+            if not separator:
+                continue
+            if key == "voluntary_ctxt_switches":
+                snapshot["voluntary_context_switches"] = int(value.strip())
+            elif key == "nonvoluntary_ctxt_switches":
+                snapshot["nonvoluntary_context_switches"] = int(value.strip())
+    except (OSError, ValueError):
+        pass
+
+    try:
+        for line in (proc / "io").read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition(":")
+            if separator and key in {"read_bytes", "write_bytes"}:
+                snapshot[key] = int(value.strip())
+    except (OSError, ValueError):
+        pass
+    return snapshot
+
+
+def read_process_snapshot(pid):
+    """Aggregate counters for the server process and its live descendants."""
+    captured_at = time.monotonic()
+    pending = [int(pid)]
+    seen = set()
+    rows = []
+    while pending:
+        current_pid = pending.pop()
+        if current_pid in seen:
+            continue
+        seen.add(current_pid)
+        proc = Path("/proc") / str(current_pid)
+        row = _read_one_process_snapshot(current_pid, captured_at)
+        if row is None:
+            continue
+        rows.append(row)
+        try:
+            children = (
+                proc / "task" / str(current_pid) / "children"
+            ).read_text(encoding="ascii").split()
+            pending.extend(int(child) for child in children)
+        except (OSError, ValueError):
+            pass
+
+    if not rows:
+        return None
+    aggregate = {
+        "captured_monotonic": captured_at,
+        "process_count": len(rows),
+    }
+    for field in (
+        "cpu_seconds",
+        "minor_page_faults",
+        "major_page_faults",
+        "voluntary_context_switches",
+        "nonvoluntary_context_switches",
+        "read_bytes",
+        "write_bytes",
+        "rss_bytes",
+        "thread_count",
+    ):
+        values = [row[field] for row in rows if isinstance(row.get(field), (int, float))]
+        if values:
+            aggregate[field] = sum(values)
+    return aggregate
+
+
+class ProcessSampler:
+    """Low-frequency procfs sampler used for peak RSS/thread observations."""
+    def __init__(self, pid, interval_seconds=0.20):
+        self.pid = pid
+        self.interval_seconds = interval_seconds
+        self.samples = []
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._sample_loop, daemon=True)
+
+    def start(self):
+        self._record()
+        self._thread.start()
+
+    def _record(self):
+        snapshot = read_process_snapshot(self.pid)
+        if snapshot is not None:
+            with self._lock:
+                self.samples.append(snapshot)
+
+    def _sample_loop(self):
+        while not self._stop.wait(self.interval_seconds):
+            self._record()
+
+    def stop(self):
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=2)
+        self._record()
+
+    def add_snapshot(self, snapshot):
+        if snapshot is not None:
+            with self._lock:
+                self.samples.append(snapshot)
+
+    def peak_between(self, field, start_time, end_time):
+        with self._lock:
+            values = [
+                sample[field]
+                for sample in self.samples
+                if start_time <= sample["captured_monotonic"] <= end_time
+                and isinstance(sample.get(field), (int, float))
+            ]
+        return max(values) if values else None
+
+
+def add_process_interval_metrics(metrics, prefix, start_snapshot, end_snapshot):
+    """Add monotonic process-counter deltas for one measured phase."""
+    if not start_snapshot or not end_snapshot:
+        return
+    metric_fields = {
+        "cpu_seconds": "cpu_seconds",
+        "minor_page_faults": "minor_page_faults",
+        "major_page_faults": "major_page_faults",
+        "voluntary_context_switches": "voluntary_context_switches",
+        "nonvoluntary_context_switches": "nonvoluntary_context_switches",
+        "read_bytes": "read_bytes",
+        "write_bytes": "write_bytes",
+    }
+    for output_name, source_name in metric_fields.items():
+        before = start_snapshot.get(source_name)
+        after = end_snapshot.get(source_name)
+        if isinstance(before, (int, float)) and isinstance(after, (int, float)):
+            metrics[f"{prefix}_{output_name}"] = max(0, after - before)
+
+
+
+def count_persisted_region_chunks(root):
+    """Count occupied chunk slots in Anvil region-file location tables."""
+    root = Path(root)
+    # Terrain chunk payloads live in region/; entities/ and poi/ hold separate
+    # indexes for the same coordinates and must not be counted as extra chunks.
+    region_files = [
+        path for path in root.rglob("*.mca")
+        if path.parent.name == "region"
+    ] if root.exists() else []
+    if not region_files:
+        return None
+    total = 0
+    readable = 0
+    for region_path in region_files:
+        try:
+            with region_path.open("rb") as source:
+                header = source.read(4096)
+            if len(header) != 4096:
+                continue
+            readable += 1
+            total += sum(
+                1
+                for offset in range(0, 4096, 4)
+                if int.from_bytes(header[offset:offset + 3], "big") > 0
+            )
+        except OSError:
+            continue
+    return total if readable else None
+
+
 def main():
     run_id = os.environ["MCRT_RUN_ID"]
     config_id = os.environ["MCRT_CONFIG_ID"]
@@ -167,25 +358,69 @@ def main():
     log_path.parent.mkdir(parents=True, exist_ok=True)
     lines = queue.Queue()
     started = time.monotonic()
+    child_usage_before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    child_env = os.environ.copy()
+    jfr_enabled = child_env.get("MCRT_ENABLE_JFR", "false").strip().lower() in {"1", "true", "yes"}
+    jfr_path = (output_dir / f"{run_id}.jfr").resolve()
+    jfr_settings = child_env.get("MCRT_JFR_SETTINGS", "profile").strip().lower()
+    if jfr_settings not in {"default", "profile"}:
+        raise ValueError("MCRT_JFR_SETTINGS must be 'default' or 'profile'.")
+    if jfr_enabled:
+        jfr_option = (
+            f"-XX:StartFlightRecording=filename={jfr_path},settings={jfr_settings},"
+            "dumponexit=true,maxsize=256m"
+        )
+        child_env["JAVA_TOOL_OPTIONS"] = (
+            child_env.get("JAVA_TOOL_OPTIONS", "").strip() + " " + jfr_option
+        ).strip()
     process = subprocess.Popen(
         start_command, cwd=server_root, stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+        env=child_env
     )
     reader = threading.Thread(target=output_reader, args=(process.stdout, lines, log_path), daemon=True)
     reader.start()
+    sampler = ProcessSampler(process.pid)
+    sampler.start()
+    result = None
+    benchmark_start_snapshot = None
+    benchmark_end_snapshot = None
+    benchmark_started_monotonic = None
+    setup_end_snapshot = None
+    region_chunks_before_benchmark = None
+    region_chunks_after_shutdown = None
     try:
         wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
+        startup_seconds = time.monotonic() - started
+        setup_started = time.monotonic()
+        setup_start_snapshot = read_process_snapshot(process.pid)
         for command in scenario.get("setup_commands", []):
             process.stdin.write(command + "\n")
             process.stdin.flush()
         setup_wait = float(scenario.get("setup_wait_seconds", 5))
         if setup_wait:
             time.sleep(setup_wait)
-        benchmark_command = scenario.get("benchmark_command")
-        if not benchmark_command:
-            raise ValueError("Scenario requires benchmark_command.")
-        process.stdin.write(benchmark_command + "\n")
-        process.stdin.flush()
+        setup_end_snapshot = read_process_snapshot(process.pid)
+        workload_setup_seconds = time.monotonic() - setup_started
+
+        benchmark_commands = scenario.get("benchmark_commands")
+        if benchmark_commands is None:
+            benchmark_command = scenario.get("benchmark_command")
+            benchmark_commands = [benchmark_command] if benchmark_command else []
+        if (
+            not isinstance(benchmark_commands, list)
+            or not benchmark_commands
+            or any(not isinstance(command, str) or not command.strip() for command in benchmark_commands)
+        ):
+            raise ValueError("Scenario requires a non-empty benchmark_command or benchmark_commands array.")
+
+        region_chunks_before_benchmark = count_persisted_region_chunks(server_root)
+        benchmark_start_snapshot = read_process_snapshot(process.pid)
+        benchmark_started_monotonic = time.monotonic()
+        benchmark_started = benchmark_started_monotonic
+        for command in benchmark_commands:
+            process.stdin.write(command + "\n")
+            process.stdin.flush()
 
         patterns = scenario.get("metric_patterns", {})
         if not patterns:
@@ -210,17 +445,80 @@ def main():
                     compiled.pop(name, None)
         if pending:
             raise TimeoutError(f"Missing metric output(s): {', '.join(pending)}")
+        benchmark_end_snapshot = read_process_snapshot(process.pid)
+        benchmark_finished_monotonic = time.monotonic()
+
+        # Derive MSPT from the unrounded integer TPS field instead of the
+        # two-decimal MSPT display text in the server log.
+        for metric_name, definition in scenario.get("derived_metrics", {}).items():
+            if definition.get("operation") != "reciprocal_scale":
+                raise ValueError(f"Unsupported derived metric operation for {metric_name}.")
+            source_metric = definition.get("source_metric")
+            source_value = metrics.get(source_metric)
+            scale = definition.get("scale", 1.0)
+            if source_value is None or source_value <= 0:
+                raise ValueError(
+                    f"Cannot derive {metric_name}: source metric {source_metric} "
+                    "is missing or non-positive."
+                )
+            metrics[metric_name] = float(scale) / float(source_value)
+
+        benchmark_wall_seconds = max(0.0, benchmark_finished_monotonic - benchmark_started_monotonic)
+        metrics["server_startup_seconds"] = startup_seconds
+        metrics["workload_setup_seconds"] = workload_setup_seconds
+        add_process_interval_metrics(
+            metrics, "setup_process", setup_start_snapshot, setup_end_snapshot
+        )
+        metrics["benchmark_measurement_seconds"] = benchmark_wall_seconds
+        metrics["benchmark_wall_seconds"] = benchmark_wall_seconds
+        metrics["benchmark_commands_count"] = len(benchmark_commands)
+
+        parameters = scenario.get("parameters", {})
+        synthetic_ticks = parameters.get("synthetic_ticks")
+        if isinstance(synthetic_ticks, (int, float)) and not isinstance(synthetic_ticks, bool) and synthetic_ticks > 0:
+            synthetic_ticks = int(synthetic_ticks)
+            metrics["synthetic_ticks_requested"] = synthetic_ticks
+            # A valid record means the configured sprint completion metrics arrived.
+            metrics["synthetic_ticks_completed"] = synthetic_ticks
+            if benchmark_wall_seconds > 0:
+                metrics["synthetic_ticks_per_wall_second"] = synthetic_ticks / benchmark_wall_seconds
+            add_process_interval_metrics(
+                metrics, "benchmark_process", benchmark_start_snapshot, benchmark_end_snapshot
+            )
+            benchmark_cpu = metrics.get("benchmark_process_cpu_seconds")
+            if isinstance(benchmark_cpu, (int, float)) and benchmark_cpu > 0:
+                metrics["synthetic_ticks_per_cpu_second"] = synthetic_ticks / benchmark_cpu
+            if isinstance(benchmark_cpu, (int, float)) and benchmark_wall_seconds > 0:
+                metrics["benchmark_cpu_cores_used"] = benchmark_cpu / benchmark_wall_seconds
+                metrics["benchmark_cpu_utilization_percent"] = (
+                    100.0 * benchmark_cpu / benchmark_wall_seconds
+                )
+            if parameters.get("villager_count"):
+                metrics["nominal_entity_ticks"] = (
+                    synthetic_ticks * int(parameters["villager_count"])
+                )
+            if parameters.get("observer_count"):
+                metrics["nominal_observer_block_ticks"] = (
+                    synthetic_ticks * int(parameters["observer_count"])
+                )
+            if parameters.get("chunks_requested"):
+                metrics["chunks_requested"] = int(parameters["chunks_requested"])
+        metrics["jfr_recording_enabled"] = int(jfr_enabled)
         result = {
             "run_id": run_id,
             "config_id": config_id,
             "scenario_id": scenario_id,
             "metrics": metrics,
-            "elapsed_seconds": round(time.monotonic() - started, 3),
+            "workload_parameters": scenario.get("parameters", {}),
+            "benchmark_commands": benchmark_commands,
+            "elapsed_seconds": round(time.monotonic() - started, 6),
             "server_pack_sha256": pack["sha256"],
             "server_log": str(log_path),
+            "jfr_recording_enabled": jfr_enabled,
+            "jfr_settings": jfr_settings if jfr_enabled else None,
+            "jfr_file": str(jfr_path) if jfr_enabled else None,
             "valid": True
         }
-        (output_dir / f"{run_id}.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     finally:
         if process.poll() is None:
             try:
@@ -234,10 +532,76 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
         reader.join(timeout=3)
+        sampler.stop()
+        if region_chunks_before_benchmark is not None:
+            region_chunks_after_shutdown = count_persisted_region_chunks(server_root)
+        if benchmark_start_snapshot is not None:
+            sampler.add_snapshot(benchmark_start_snapshot)
+        if benchmark_end_snapshot is not None:
+            sampler.add_snapshot(benchmark_end_snapshot)
         for stream in (process.stdin, process.stdout):
             if stream is not None:
                 stream.close()
         shutil.rmtree(work, ignore_errors=True)
+
+        # Each adapter invocation starts one Minecraft child process, so
+        # RUSAGE_CHILDREN describes this run. Ubuntu reports peak RSS in KiB.
+        if result is not None:
+            child_usage_after = resource.getrusage(resource.RUSAGE_CHILDREN)
+            result["metrics"]["server_process_cpu_seconds"] = (
+                child_usage_after.ru_utime - child_usage_before.ru_utime
+                + child_usage_after.ru_stime - child_usage_before.ru_stime
+            )
+            rss_multiplier = 1024 if sys.platform.startswith("linux") else 1
+            result["metrics"]["server_process_peak_rss_bytes"] = int(
+                child_usage_after.ru_maxrss * rss_multiplier
+            )
+            if (
+                region_chunks_before_benchmark is not None
+                and region_chunks_after_shutdown is not None
+            ):
+                persisted_delta = max(
+                    0, region_chunks_after_shutdown - region_chunks_before_benchmark
+                )
+                result["metrics"]["persisted_region_chunks_before_benchmark"] = (
+                    region_chunks_before_benchmark
+                )
+                result["metrics"]["persisted_region_chunks_after_shutdown"] = (
+                    region_chunks_after_shutdown
+                )
+                result["metrics"]["newly_persisted_region_chunks"] = persisted_delta
+                if result["metrics"].get("benchmark_wall_seconds", 0) > 0:
+                    result["metrics"]["newly_persisted_chunks_per_wall_second"] = (
+                        persisted_delta / result["metrics"]["benchmark_wall_seconds"]
+                    )
+                benchmark_cpu = result["metrics"].get("benchmark_process_cpu_seconds")
+                if isinstance(benchmark_cpu, (int, float)) and benchmark_cpu > 0:
+                    result["metrics"]["newly_persisted_chunks_per_cpu_second"] = (
+                        persisted_delta / benchmark_cpu
+                    )
+            if benchmark_started_monotonic is not None and benchmark_end_snapshot is not None:
+                peak_rss = sampler.peak_between(
+                    "rss_bytes", benchmark_started_monotonic,
+                    benchmark_end_snapshot.get("captured_monotonic", benchmark_started_monotonic)
+                )
+                peak_threads = sampler.peak_between(
+                    "thread_count", benchmark_started_monotonic,
+                    benchmark_end_snapshot.get("captured_monotonic", benchmark_started_monotonic)
+                )
+                if peak_rss is not None:
+                    result["metrics"]["benchmark_peak_rss_bytes"] = peak_rss
+                if peak_threads is not None:
+                    result["metrics"]["benchmark_peak_thread_count"] = peak_threads
+                start_rss = benchmark_start_snapshot.get("rss_bytes") if benchmark_start_snapshot else None
+                end_rss = benchmark_end_snapshot.get("rss_bytes")
+                if start_rss is not None:
+                    result["metrics"]["benchmark_start_rss_bytes"] = start_rss
+                if end_rss is not None:
+                    result["metrics"]["benchmark_end_rss_bytes"] = end_rss
+            result["server_exit_code"] = process.returncode
+            (output_dir / f"{run_id}.json").write_text(
+                json.dumps(result, indent=2) + "\n", encoding="utf-8"
+            )
 
 
 if __name__ == "__main__":

@@ -62,7 +62,7 @@ def load_results(directory):
     return results
 
 
-def analyze(results, baseline):
+def _analyze_single(results, baseline):
     """Analyze valid observations and report failed attempts separately.
 
     Historical records without a valid field are treated as valid for
@@ -128,7 +128,13 @@ def analyze(results, baseline):
                 metrics[name] = {
                     "n": len(values),
                     "median": statistics.median(values),
+                    "mean": statistics.fmean(values),
+                    "sample_stddev": statistics.stdev(values) if len(values) > 1 else None,
                     "mad": median_absolute_deviation(values),
+                    "coefficient_of_variation_percent": (
+                        100.0 * statistics.stdev(values) / abs(statistics.fmean(values))
+                        if len(values) > 1 and statistics.fmean(values) != 0 else None
+                    ),
                     "min": min(values),
                     "max": max(values),
                 }
@@ -157,7 +163,8 @@ def analyze(results, baseline):
         for metric in metric_names:
             deltas = []
             percentages = []
-            for configs in by_block.values():
+            block_observations = []
+            for block, configs in sorted(by_block.items(), key=lambda item: str(item[0])):
                 candidate_rows = configs.get(config, [])
                 baseline_rows = configs.get(baseline, [])
                 if not candidate_rows or not baseline_rows:
@@ -170,18 +177,35 @@ def analyze(results, baseline):
                 control = numeric_metrics(baseline_rows[0]).get(metric)
                 if candidate is None or control is None:
                     continue
-                deltas.append(candidate - control)
-                if control != 0:
-                    percentages.append(100.0 * (candidate - control) / control)
+                difference = candidate - control
+                deltas.append(difference)
+                percent_change = 100.0 * difference / control if control != 0 else None
+                if percent_change is not None:
+                    percentages.append(percent_change)
+                block_observations.append({
+                    "block": block,
+                    "baseline": control,
+                    "candidate": candidate,
+                    "candidate_minus_baseline": difference,
+                    "percent_change_vs_baseline": percent_change,
+                })
             if deltas:
                 comparisons[metric] = {
                     "paired_blocks": len(deltas),
                     "median_candidate_minus_baseline": statistics.median(deltas),
+                    "mean_candidate_minus_baseline": statistics.fmean(deltas),
+                    "sample_stddev_difference": statistics.stdev(deltas) if len(deltas) > 1 else None,
                     "median_absolute_deviation": median_absolute_deviation(deltas),
                     "percentage_paired_blocks": len(percentages),
+                    "median_percent_change_vs_baseline": statistics.median(percentages) if percentages else None,
+                    "sample_stddev_percent_change": (
+                        statistics.stdev(percentages) if len(percentages) > 1 else None
+                    ),
+                    "mad_percent_change": (
+                        median_absolute_deviation(percentages) if percentages else None
+                    ),
+                    "block_observations": block_observations,
                 }
-                if percentages:
-                    comparisons[metric]["median_percent_change_vs_baseline"] = statistics.median(percentages)
         paired[config] = comparisons
 
     report["paired_differences"] = paired
@@ -190,16 +214,77 @@ def analyze(results, baseline):
     return report
 
 
+
+def analyze(results, baseline, execution_summary=None, runner_timing=None):
+    """Analyze each workload independently so unlike scenarios are never pooled."""
+    workload_ids = sorted({
+        str(item.get("scenario_id") or "unspecified")
+        for item in results
+    })
+    if len(workload_ids) > 1:
+        scenario_reports = {}
+        for workload_id in workload_ids:
+            subset = [
+                item for item in results
+                if str(item.get("scenario_id") or "unspecified") == workload_id
+            ]
+            scenario_reports[workload_id] = _analyze_single(subset, baseline)
+        report = {
+            "run_count": sum(item["run_count"] for item in scenario_reports.values()),
+            "attempted_run_count": sum(item["attempted_run_count"] for item in scenario_reports.values()),
+            "valid_run_count": sum(item["valid_run_count"] for item in scenario_reports.values()),
+            "invalid_run_count": sum(item["invalid_run_count"] for item in scenario_reports.values()),
+            "baseline_config": baseline,
+            "baseline_present": all(item["baseline_present"] for item in scenario_reports.values()),
+            "scenario_ids": workload_ids,
+            "scenario_reports": scenario_reports,
+            "configurations": {},
+            "paired_differences": {},
+            "invalid_reason_counts": dict(sorted(Counter(
+                reason
+                for item in scenario_reports.values()
+                for reason, count in item.get("invalid_reason_counts", {}).items()
+                for _ in range(count)
+            ).items())),
+            "invalid_run_details": [
+                detail
+                for item in scenario_reports.values()
+                for detail in item.get("invalid_run_details", [])
+            ],
+        }
+    else:
+        report = _analyze_single(results, baseline)
+        report["scenario_ids"] = workload_ids
+
+    if execution_summary is not None:
+        report["execution_summary"] = execution_summary
+    if runner_timing is not None:
+        report["runner_timing"] = runner_timing
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", required=True)
     parser.add_argument("--baseline", default="baseline")
     parser.add_argument("--output", default="analysis.json")
+    parser.add_argument("--execution-summary")
+    parser.add_argument("--runner-timing")
     args = parser.parse_args()
     results = load_results(args.results)
     if not results:
         raise SystemExit("No run records found.")
-    report = analyze(results, args.baseline)
+    execution_summary = (
+        json.loads(Path(args.execution_summary).read_text(encoding="utf-8"))
+        if args.execution_summary and Path(args.execution_summary).is_file()
+        else None
+    )
+    runner_timing = (
+        json.loads(Path(args.runner_timing).read_text(encoding="utf-8"))
+        if args.runner_timing and Path(args.runner_timing).is_file()
+        else None
+    )
+    report = analyze(results, args.baseline, execution_summary, runner_timing)
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     if not report["valid_run_count"]:

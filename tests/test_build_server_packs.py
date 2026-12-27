@@ -67,11 +67,50 @@ class BuildServerPacksTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dedicated/server-side"):
             select_modrinth_file(version, self.expected_mod(), "26.3")
 
+    def test_accepts_dependency_pinned_in_common_pack(self):
+        version = self.modrinth_version()
+        version["dependencies"] = [{"dependency_type": "required", "project_id": "fabric-api"}]
+        expected = {**self.expected_mod(), "provided_dependency_ids": ["fabric-api"]}
+        self.assertEqual(select_modrinth_file(version, expected, "26.3")["version_id"], "W9og9eYF")
+
     def test_rejects_required_dependency_without_a_lock_entry(self):
         version = self.modrinth_version()
         version["dependencies"] = [{"dependency_type": "required", "project_id": "missing"}]
         with self.assertRaisesRegex(ValueError, "required dependencies"):
             select_modrinth_file(version, self.expected_mod(), "26.3")
+
+    def test_runtime_matrix_supports_multiple_candidate_profiles(self):
+        template = {
+            "baseline_config": "baseline",
+            "configurations": [
+                {"id": "baseline", "domains": ["server-tick"]},
+                {"id": "candidate-example", "domains": ["server-tick"]},
+            ],
+            "scenarios": [{"id": "tick-sprint", "domain": "server-tick"}],
+        }
+        config = {
+            "minecraft_version": "26.3",
+            "baseline_id": "baseline",
+            "candidate_template_id": "candidate-example",
+            "server_startup_timeout_seconds": 900,
+            "profiles": [
+                {"id": "candidate-lithium", "mods": [{"name": "Lithium"}]},
+                {"id": "candidate-gluon", "mods": [{"name": "Gluon"}]},
+            ],
+        }
+        built = make_runtime_matrix(template, Path("/tmp"), config, {
+            "baseline": "a" * 64,
+            "candidate-lithium": "b" * 64,
+            "candidate-gluon": "c" * 64,
+        })
+        self.assertEqual(
+            [item["id"] for item in built["configurations"]],
+            ["baseline", "candidate-lithium", "candidate-gluon"],
+        )
+        self.assertEqual(
+            [item["server_pack"]["source_path"] for item in built["configurations"]],
+            ["baseline", "candidate-lithium", "candidate-gluon"],
+        )
 
     def test_directory_hash_is_stable_and_changes_with_file_content(self):
         with tempfile.TemporaryDirectory() as temporary:
