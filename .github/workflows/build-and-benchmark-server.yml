@@ -186,7 +186,7 @@ jobs:
           retention-days: 90
   cleanup-dispatch-branch:
     needs: [build-and-benchmark]
-    if: ${{ always() && needs.build-and-benchmark.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ai-dispatch/multi-workload/') }}
+    if: ${{ always() && needs['build-and-benchmark'].result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ai-dispatch/multi-workload/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -201,8 +201,13 @@ jobs:
               return;
             }
             const branch = context.ref.slice("refs/heads/".length);
-            await github.rest.git.deleteRef({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: `heads/${branch}`,
-            });
+            try {
+              await github.rest.git.deleteRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `heads/${branch}`,
+              });
+              core.info(`Deleted request branch ${branch} after artifact upload.`);
+            } catch (error) {
+              core.warning(`Benchmark completed, but request branch cleanup failed: ${error.message}`);
+            }
