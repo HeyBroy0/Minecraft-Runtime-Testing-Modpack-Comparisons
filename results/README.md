@@ -8,6 +8,9 @@ This folder stores curated, versioned campaign reports. Detailed instructions an
 |---|---|---|
 | [2026-12-26 tick-sprint campaigns](benchmark-results-2026-12-26.md) | Two three-arm campaigns; 9 server processes each | Preliminary, 3 blocks; compare only within each campaign. |
 | [2026-12-26 four-workload campaigns](benchmark-results-2026-12-26-multi-workload.md) | Two three-arm campaigns; 36 server processes each; tick-sprint, entity AI, redstone, chunk generation | Historical redstone setup failed; redstone rows are invalid and excluded from interpretation. |
+| [2026-12-27 reliability study](reliability-study-2026-12-27.md) | 3 sprint lengths × 12 paired blocks × 3 configurations; 108 runs | 108/108 succeeded; work-equivalence audit passed 108/108. |
+
+The reliability study's [Actions artifact](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471/artifacts/17956586017) contains all raw observations and logs plus machine-readable reliability/work-equivalence analyses.
 
 ## Source artifacts
 
