@@ -1,3 +1,8 @@
+try:
+ from .warmup_analysis import summarize_warmup
+except ImportError:
+ from warmup_analysis import summarize_warmup
+
 """Pre-specified, block-aware diagnostics; blocks, not samples, are independent."""
 from collections import defaultdict
 import hashlib
@@ -233,7 +238,8 @@ def diagnose(rows, host_info=None):
    global_families[family].extend(tests)
   result["workloads"][scenario]={"primary_metric":metric,"primary_metric_note":note,
    "complete_blocks_used":len(blocks),"incomplete_blocks_excluded":incomplete_blocks_excluded,
-   "work_equivalence":work_equivalence(all_rs),"block_order_drift":trend,"configuration_trends":cfg_tests,
+   "work_equivalence":work_equivalence(all_rs),"warmup":summarize_warmup(all_rs),
+   "block_order_drift":trend,"configuration_trends":cfg_tests,
    "block_position_effect":pt,"autocorrelation":at,"host_resource_summary":summary,
    "host_resource_trends":resource_trends,"resource_performance_associations":associations,
    "false_discovery_families":{k:len(v) for k,v in families.items()},

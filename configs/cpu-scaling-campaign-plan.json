@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "status": "design-only; requires adapter warm-up capture, workload counters, profile config overrides, and guardian gate",
+  "platform": {
+    "minecraft_version": "26.3",
+    "loader": "fabric",
+    "java_version": "25",
+    "runner": "ubuntu-24.04",
+    "runner_vcpus": 4
+  },
+  "comparison_groups": [
+    {"id": "workers-1", "worker_count": 1, "role": "paired-block baseline"},
+    {"id": "workers-2", "worker_count": 2, "role": "scaling comparison"},
+    {"id": "workers-3", "worker_count": 3, "role": "scaling comparison"},
+    {"id": "workers-4", "worker_count": 4, "role": "four-vCPU saturation point"}
+  ],
+  "schedule": {
+    "paired_blocks_per_workload": 8,
+    "configurations_per_block": 4,
+    "observations_per_workload": 32,
+    "randomize_configuration_order_within_each_block": true,
+    "same_runner_per_block": true,
+    "fresh_server_process_per_observation": true,
+    "workload_workflows_are_separate_and_sequential": true
+  },
+  "warmup": {
+    "duration_seconds": 300,
+    "window_seconds": 30,
+    "stable_windows_required": 3,
+    "stability_tolerance_fraction": 0.05,
+    "require_non_growing_queue_when_all_queue_samples_are_available": true,
+    "continue_full_duration_after_stability": true,
+    "post_warmup_measurement_seconds": 120
+  },
+  "workloads": [
+    {
+      "id": "c2me-cold-generation",
+      "workflow_id": "c2me-cold-generation",
+      "mod": "C2ME",
+      "modrinth_project_id": "VSNURh3q",
+      "modrinth_version_id": "JlCCrfKD",
+      "version": "0.4.2-alpha.0.134+26.3",
+      "channel": "alpha",
+      "pool_setting": "globalExecutorParallelism",
+      "worker_count_source": "pinned c2me.toml overlay and parsed effective startup/config diagnostic",
+      "work_model": "cold-world-chunk-generation",
+      "warmup_fixture": "disjoint sacrificial target region; no overlap with measurement coordinates",
+      "measurement_fixture": {
+        "requested_chunks": 225,
+        "grid": "15x15",
+        "target_status": "explicit generation completion status, defined per pinned game/mod build",
+        "coordinates": "fixed manifest, empty on restored snapshot",
+        "seed": "fixed campaign world seed"
+      },
+      "required_correctness_checks": [
+        "requested and completed chunk coordinate sets match exactly",
+        "every target reaches the specified completion status",
+        "no target coordinate existed in the restored measurement snapshot",
+        "generation result manifest hash is recorded",
+        "world remains loadable after clean shutdown"
+      ],
+      "reported_phases": [
+        "warmup kinetics",
+        "cold generation throughput",
+        "save/persistence flush duration",
+        "warm reload duration"
+      ],
+      "notes": [
+        "Never substitute force-load acknowledgement or persisted region-table delta for direct chunk completion.",
+        "If 225 chunks do not create meaningful work, increase the fixture in a separate pilot before the confirmatory campaign."
+      ]
+    },
+    {
+      "id": "async-entity-ai",
+      "workflow_id": "async-entity-ai",
+      "mod": "Async",
+      "modrinth_project_id": "vEC2jm6I",
+      "modrinth_version_id": "5tXWKEUf",
+      "version": "0.2.6-hotfix+alpha-26.3",
+      "channel": "alpha",
+      "pool_setting": "maxThreads",
+      "worker_count_source": "pinned Async config overlay and /async stats plus OS thread diagnostics",
+      "work_model": "deterministic-villager-ai",
+      "warmup_fixture": "separate equivalent villager fixture away from measurement entities",
+      "measurement_fixture": {
+        "entity_count": 36,
+        "entity_type": "minecraft:villager",
+        "layout": "fixed 6x6 grid",
+        "ai_action_counter": "required direct completed AI decision/path-step counter or equivalent instrumented action counter"
+      },
+      "required_correctness_checks": [
+        "exact initial entity count and type",
+        "same villager AI goals, POI availability, and navigation constraints",
+        "direct action/path-step counts are present",
+        "no duplicate or missing actions",
+        "deterministic end-state hash or equivalent behavior assertion",
+        "effective Async worker count equals requested count"
+      ],
+      "notes": [
+        "Summon acknowledgements and entity-ticks are exposure metrics, not completed AI work.",
+        "Do not enable async spawn processing in this first pass; hold it constant and disabled."
+      ]
+    },
+    {
+      "id": "async-random-ticks",
+      "workflow_id": "async-random-ticks",
+      "mod": "Async",
+      "modrinth_project_id": "vEC2jm6I",
+      "modrinth_version_id": "5tXWKEUf",
+      "version": "0.2.6-hotfix+alpha-26.3",
+      "channel": "alpha",
+      "pool_setting": "maxThreads",
+      "worker_count_source": "pinned Async config overlay and /async stats plus OS thread diagnostics",
+      "work_model": "deterministic-random-tick-state-transitions",
+      "warmup_fixture": "independent sacrificial crop/block-state plots",
+      "measurement_fixture": {
+        "seed": "fixed campaign world seed",
+        "area": "fixed 16x16 eligible-block plot within loaded chunks",
+        "random_tick_speed": 3,
+        "initial_state_manifest": "identical state hash for every observation",
+        "transition_counter": "direct count of eligible block-state transitions and final state hash"
+      },
+      "required_correctness_checks": [
+        "initial state manifest matches the reference",
+        "fixed randomTickSpeed and world seed",
+        "direct count of eligible block-state transitions is present",
+        "final state hash matches the accepted correctness envelope",
+        "measurement plot is reset for every observation",
+        "effective Async worker count equals requested count"
+      ],
+      "notes": [
+        "Async random ticks are experimental; keep this scenario separate from entity AI.",
+        "A same-seed world does not imply identical random-tick outcomes unless the random state and all relevant execution ordering are controlled; define a correctness envelope before performance runs."
+      ]
+    }
+  ],
+  "campaign_totals": {
+    "workflows": 3,
+    "observations_per_workflow": 32,
+    "total_observations": 96,
+    "baseline_interpretation": "1 worker is the within-mod scaling baseline; this plan does not include a vanilla-without-mod comparison group."
+  }
+}

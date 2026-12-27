@@ -105,6 +105,30 @@ def append_diagnostics(lines, diagnostics):
         lines.append(f"- Complete blocks used for inference: {item.get('complete_blocks_used', 0)}; incomplete blocks excluded: {item.get('incomplete_blocks_excluded', 0)}")
         lines.append("")
 
+        warmup = item.get("warmup") or {}
+        warmup_configs = warmup.get("by_configuration") or {}
+        lines += ["**Warm-up convergence and readiness**", ""]
+        if warmup_configs:
+            lines += [
+                "| Configuration | Instrumented | Stabilized | Not stabilized | Queue checked | Median time to steady state (s) | Work in first 60 s | Work in first 300 s |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|",
+            ]
+            for config, stats in sorted(warmup_configs.items()):
+                lines.append(
+                    f"| {config} | {stats.get('instrumented_runs', 0)} | "
+                    f"{stats.get('stabilized_runs', 0)} | {stats.get('not_stabilized_runs', 0)} | "
+                    f"{stats.get('queue_depth_checked_runs', 0)} | "
+                    f"{fmt(stats.get('median_time_to_steady_state_seconds'))} | "
+                    f"{fmt(stats.get('median_work_first_60_seconds'))} | "
+                    f"{fmt(stats.get('median_work_first_300_seconds'))} |"
+                )
+            lines += ["", warmup.get("stability_rule", ""), ""]
+        else:
+            lines += [
+                "No warm-up windows were recorded. Warm-up metrics are not inferred from startup time or server-ready markers.",
+                "",
+            ]
+
         order = item.get("block_order_drift") or {}
         lines += ["**Block-order / temporal drift**", "",
                   f"- Status: {order.get('status', 'not tested')}",

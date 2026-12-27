@@ -9,8 +9,10 @@ from pathlib import Path
 
 try:
     from .diagnostics import diagnose
-except ImportError:  # direct execution as `python scripts/analyze.py`
+    from .warmup_analysis import derive_warmup_metrics
+except ImportError:  # direct execution as python scripts/analyze.py
     from diagnostics import diagnose
+    from warmup_analysis import derive_warmup_metrics
 
 
 def is_finite_number(value):
@@ -24,8 +26,11 @@ def is_finite_number(value):
 def numeric_metrics(item):
     metrics = item.get("metrics")
     if not isinstance(metrics, dict):
-        return {}
-    return {name: float(value) for name, value in metrics.items() if is_finite_number(value)}
+        metrics = {}
+    numeric = {name: float(value) for name, value in metrics.items() if is_finite_number(value)}
+    # Warm-up-derived values join the ordinary per-run and paired-block analysis.
+    numeric.update(derive_warmup_metrics(item.get("warmup")))
+    return numeric
 
 
 def median_absolute_deviation(values):
