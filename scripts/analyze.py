@@ -131,6 +131,10 @@ def _analyze_single(results, baseline):
                     "mean": statistics.fmean(values),
                     "sample_stddev": statistics.stdev(values) if len(values) > 1 else None,
                     "mad": median_absolute_deviation(values),
+                    "coefficient_of_variation_percent": (
+                        100.0 * statistics.stdev(values) / abs(statistics.fmean(values))
+                        if len(values) > 1 and statistics.fmean(values) != 0 else None
+                    ),
                     "min": min(values),
                     "max": max(values),
                 }
@@ -194,6 +198,12 @@ def _analyze_single(results, baseline):
                     "median_absolute_deviation": median_absolute_deviation(deltas),
                     "percentage_paired_blocks": len(percentages),
                     "median_percent_change_vs_baseline": statistics.median(percentages) if percentages else None,
+                    "sample_stddev_percent_change": (
+                        statistics.stdev(percentages) if len(percentages) > 1 else None
+                    ),
+                    "mad_percent_change": (
+                        median_absolute_deviation(percentages) if percentages else None
+                    ),
                     "block_observations": block_observations,
                 }
         paired[config] = comparisons
