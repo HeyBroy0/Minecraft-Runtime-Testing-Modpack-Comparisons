@@ -1,5 +1,13 @@
 # Four-workload benchmark results — December 26, 2026
 
+## Workload-correctness audit (post-hoc)
+
+A subsequent inspection of the archived server logs found that the redstone setup did not succeed in these historical campaigns. Every redstone observation emitted 24 `That position is not loaded` messages, meaning none of the 24 observer blocks was placed. Those observations contain completed tick-sprint measurements but do not measure the intended redstone-clock workload; the redstone performance comparisons below are therefore not valid evidence and must be repeated after fixing chunk loading.
+
+The entity-AI observations each logged 36 successful villager summons, but the final `/spreadplayers` command reported `No entity was found`. The villagers had already been summoned at fixed grid coordinates, so the intended population count was present; however, the spread command was ineffective and should not be credited as completed setup. The updated matrix drops the failing selector command and checks the 36 summon acknowledgements.
+
+The chunk-generation logs confirmed that 225 chunks were marked for force loading. These historical artifacts predate persisted-region-chunk accounting, so the number of newly persisted terrain chunks cannot be reconstructed from the stored JSON; treat 225 as requested/force-loaded workload, not as an observed count of newly generated chunks. Tick-sprint completion was logged for each observation, but the old JSON schema did not store the newer explicit completion and work-check fields.
+
 ## Outcome and run integrity
 
 Both comparisons completed successfully on separate GitHub-hosted runners. Each campaign had three configurations, four workloads, and three randomized blocks:
