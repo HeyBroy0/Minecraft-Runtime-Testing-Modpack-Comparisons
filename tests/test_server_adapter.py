@@ -339,12 +339,12 @@ class ServerAdapterTests(unittest.TestCase):
 
             fake_server = pack_dir / "fake_server.py"
             fake_server.write_text(
-                "import sys\\n"
-                "print('Initialized Pool with 2 threads', flush=True)\\n"
-                "print('READY', flush=True)\\n"
-                "for line in sys.stdin:\\n"
-                "    if line.strip() == 'bench': print('MSPT: 3.5', flush=True)\\n"
-                "    if line.strip() == 'stop': break\\n",
+                "import sys\n"
+                "print('Initialized Pool with 2 threads', flush=True)\n"
+                "print('READY', flush=True)\n"
+                "for line in sys.stdin:\n"
+                "    if line.strip() == 'bench': print('MSPT: 3.5', flush=True)\n"
+                "    if line.strip() == 'stop': break\n",
                 encoding="utf-8"
             )
             digest = server.sha256_directory(pack_dir)
@@ -371,7 +371,7 @@ class ServerAdapterTests(unittest.TestCase):
                             "enableAsyncSpawn": False,
                             "enableAsyncRandomTicks": False
                         },
-                        "worker_verification_regex": r"Initialized Pool with (?P<workers>\\d+) threads",
+                        "worker_verification_regex": r"Initialized Pool with (?P<workers>\d+) threads",
                         "worker_thread_prefix": "Async-Tick-Pool-Thread-"
                     }]
                 }],

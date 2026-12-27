@@ -29,6 +29,7 @@ if __package__ in (None, ""):
         thread_cpu_deltas,
         validate_cpu_preflight,
         validate_runtime_telemetry,
+        validate_runtime_metadata,
         verify_effective_worker_count,
         read_thread_cpu_snapshot,
     )
@@ -40,6 +41,7 @@ else:
         thread_cpu_deltas,
         validate_cpu_preflight,
         validate_runtime_telemetry,
+        validate_runtime_metadata,
         verify_effective_worker_count,
         read_thread_cpu_snapshot,
     )
@@ -620,8 +622,13 @@ def main():
     scenario = next((x for x in matrix["scenarios"] if x["id"] == scenario_id), None)
     if config is None or scenario is None:
         raise ValueError(f"Unknown config/scenario: {config_id}/{scenario_id}")
-    if scenario.get("dispatch_blocked") is True:
-        reason = scenario.get("dispatch_block_reason") or "required runtime instrumentation is not implemented"
+    if "dispatch_blocked" in scenario and type(scenario["dispatch_blocked"]) is not bool:
+        raise ValueError(f"Scenario {scenario_id!r} dispatch_blocked must be boolean")
+    legacy_uninstrumented = {"entity-ai", "redstone-clock", "chunk-generation"}
+    if scenario.get("dispatch_blocked") is True or scenario_id in legacy_uninstrumented:
+        reason = scenario.get("dispatch_block_reason") or (
+            "direct workload counters and correctness barriers are not implemented"
+        )
         raise RuntimeError(
             f"Benchmark scenario {scenario_id!r} is blocked from dispatch: {reason}"
         )
@@ -763,6 +770,34 @@ def main():
         runtime_metadata = collect_runtime_metadata(
             server_root, process.pid, start_command, runtime_overlay_results
         )
+        runtime_metadata["server"].update({
+            "minecraft_version": matrix.get("minecraft_version"),
+            "loader": matrix.get("loader"),
+            "expected_java_major": runtime_requirements.get(
+                "expected_java_major", matrix.get("java_version")
+            ),
+            "server_pack_sha256": pack.get("sha256"),
+        })
+        if (
+            runtime_telemetry_spec is not None
+            or runtime_requirements.get("require_runtime_metadata") is True
+        ):
+            metadata_check = validate_runtime_metadata(
+                runtime_metadata,
+                expected_java_major=runtime_requirements.get(
+                    "expected_java_major", matrix.get("java_version")
+                ),
+                expected_minecraft_version=runtime_requirements.get(
+                    "expected_minecraft_version"
+                ),
+                expected_server_pack_sha256=pack.get("sha256"),
+            )
+            runtime_metadata["validation"] = metadata_check
+            if not metadata_check["valid"]:
+                raise RuntimeError(
+                    "required runtime metadata rejected: "
+                    + "; ".join(metadata_check["errors"])
+                )
         startup_seconds = time.monotonic() - started
         setup_started = time.monotonic()
         setup_start_snapshot = read_process_snapshot(process.pid)

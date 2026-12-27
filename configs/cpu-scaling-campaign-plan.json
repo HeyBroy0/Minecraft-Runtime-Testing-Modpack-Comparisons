@@ -91,7 +91,10 @@
         "require_per_thread_cpu": true,
         "required_thread_pools": [
           "c2me-base"
-        ]
+        ],
+        "require_runtime_metadata": true,
+        "expected_java_major": 25,
+        "expected_minecraft_version": "26.3"
       },
       "telemetry_contract": {
         "schema_version": 1,
@@ -152,7 +155,10 @@
         "require_per_thread_cpu": true,
         "required_thread_pools": [
           "async"
-        ]
+        ],
+        "require_runtime_metadata": true,
+        "expected_java_major": 25,
+        "expected_minecraft_version": "26.3"
       },
       "telemetry_contract": {
         "schema_version": 1,
@@ -209,7 +215,10 @@
         "require_per_thread_cpu": true,
         "required_thread_pools": [
           "async"
-        ]
+        ],
+        "require_runtime_metadata": true,
+        "expected_java_major": 25,
+        "expected_minecraft_version": "26.3"
       },
       "telemetry_contract": {
         "schema_version": 1,

@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,6 +61,21 @@ class RuntimeConfigurationValidationTests(unittest.TestCase):
         errors = validate_runtime_overlay(overlay, "c2me.worker5")
         self.assertTrue(any("safe relative path" in error for error in errors))
         self.assertTrue(any("one of 1, 2, 3, or 4" in error for error in errors))
+
+    def test_runtime_metadata_pins_jvm_and_minecraft_versions(self):
+        self.assertEqual(validate_runtime_requirements({
+            "require_runtime_metadata": True,
+            "expected_java_major": 25,
+            "expected_minecraft_version": "26.3",
+        }, "c2me-cold-generation"), [])
+        errors = validate_runtime_requirements({
+            "require_runtime_metadata": "yes",
+            "expected_java_major": "25",
+            "expected_minecraft_version": "",
+        }, "c2me-cold-generation")
+        self.assertTrue(any("require_runtime_metadata" in item for item in errors))
+        self.assertTrue(any("expected_java_major" in item for item in errors))
+        self.assertTrue(any("expected_minecraft_version" in item for item in errors))
 
     def test_runtime_telemetry_requires_nonempty_bridge_and_correctness_contract(self):
         spec = {

@@ -11,6 +11,7 @@ from adapters.runtime_support import (
     apply_runtime_overlay,
     thread_cpu_deltas,
     validate_cpu_preflight,
+    validate_runtime_metadata,
     validate_runtime_telemetry,
     verify_effective_worker_count,
 )
@@ -118,7 +119,7 @@ class RuntimeSupportTests(unittest.TestCase):
             config = root / "config" / "async.toml"
             config.parent.mkdir()
             config.write_text(
-                "[unrelated]\\nmaxThreads = 99\\n",
+                "[unrelated]\nmaxThreads = 99\n",
                 encoding="utf-8",
             )
             apply_runtime_overlay(root, overlay)
@@ -134,7 +135,7 @@ class RuntimeSupportTests(unittest.TestCase):
             config = root / "config" / "async.toml"
             config.parent.mkdir()
             config.write_text("maxThreads = 1\nmaxThreads = 2\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "duplicate TOML setting"):
+            with self.assertRaisesRegex(ValueError, "duplicate root TOML setting"):
                 apply_runtime_overlay(root, overlay)
 
     def test_worker_count_requires_runtime_diagnostic(self):
@@ -182,6 +183,56 @@ class RuntimeSupportTests(unittest.TestCase):
         self.assertTrue(result["supported"])
         self.assertEqual(result["matched_thread_count"], 2)
         self.assertEqual(result["cpu_seconds_by_pool"]["async"], 2.5)
+
+    def test_runtime_metadata_requires_exact_hardware_jvm_mod_and_server_identity(self):
+        metadata = {
+            "hardware": {
+                "processor": "Test CPU",
+                "logical_cpu_count": 4,
+                "physical_memory_bytes": 8_000_000_000,
+            },
+            "mods": [{
+                "id": "async",
+                "version": "0.2.6-hotfix+alpha-26.3",
+                "sha256": "a" * 64,
+            }],
+            "jvm": {
+                "version_output": ['openjdk version "25.0.1" 2025-10-21'],
+                "probe_error": None,
+            },
+            "server": {
+                "minecraft_version": "26.3",
+                "loader": "fabric",
+                "server_pack_sha256": "b" * 64,
+            },
+        }
+        valid = validate_runtime_metadata(
+            metadata, 25, "26.3", "b" * 64
+        )
+        self.assertTrue(valid["valid"], valid["errors"])
+        self.assertEqual(valid["observed_java_major"], 25)
+
+        invalid = validate_runtime_metadata(
+            metadata, 21, "26.4", "c" * 64
+        )
+        self.assertFalse(invalid["valid"])
+        self.assertTrue(any("JVM major mismatch" in item for item in invalid["errors"]))
+        self.assertTrue(any("Minecraft version mismatch" in item for item in invalid["errors"]))
+        self.assertTrue(any("server-pack SHA-256" in item for item in invalid["errors"]))
+
+    def test_runtime_metadata_rejects_missing_mod_and_hardware_provenance(self):
+        metadata = {
+            "hardware": {"processor": None, "logical_cpu_count": 0, "physical_memory_bytes": None},
+            "mods": [],
+            "mod_metadata_error": "cannot read mods directory",
+            "jvm": {"version_output": [], "probe_error": "java not found"},
+            "server": {"minecraft_version": "26.3", "loader": "fabric", "server_pack_sha256": "bad"},
+        }
+        result = validate_runtime_metadata(metadata, 25, "26.3", "a" * 64)
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("hardware metadata" in item for item in result["errors"]))
+        self.assertTrue(any("Fabric mod metadata" in item for item in result["errors"]))
+        self.assertTrue(any("JVM" in item for item in result["errors"]))
 
     def test_runtime_telemetry_derives_warmup_and_post_warmup_separately(self):
         spec = {

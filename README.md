@@ -2,6 +2,12 @@
 
 A reproducible laboratory for comparing Minecraft Fabric dedicated-server configurations under controlled workloads. The project prioritizes equivalent work, paired randomized runs, correctness checks, and inspectable evidence over simple TPS/MSPT rankings.
 
+## Runtime readiness status
+
+The adapter-side warm-up collector, pinned C2ME/Async configuration overlays, startup worker-count verification, cgroup CPU preflight, per-thread CPU attribution, and runtime metadata checks are implemented and covered by the Python validation workflow. The Minecraft campaigns are **not ready to run**: no checked-in in-server bridge emits the required direct workload counters, correctness barriers, and result hashes, and no protocol-aware Minecraft client driver exists. The legacy entity-AI, redstone-clock, and chunk-generation server-matrix scenarios are blocked by the adapter until these integrations exist. CI validates harness code and configuration contracts only; it is not a Minecraft runtime smoke test. The manual benchmark workflow's EULA/guardian approval gate remains mandatory.
+
+See [runtime adapter contract](docs/runtime-adapter-contract.md), [warm-up measurement protocol](docs/warmup-measurement-protocol.md), [CPU scaling campaign plan](configs/cpu-scaling-campaign-plan.json), and [network test plan](configs/network-test-plan.json).
+
 ## Start here
 
 - **AI agents:** [Information.md](Information.md) is the compact scope/principles brief and task router.

@@ -23,7 +23,11 @@
       "mod_version_id": "hqEvFrrM",
       "compatibility": "version is listed for Minecraft 26.3 Fabric; server-pack build and runtime compatibility still require verification",
       "factor": "concurrently_ticking_dimensions",
-      "levels": [1, 2, 3],
+      "levels": [
+        1,
+        2,
+        3
+      ],
       "work_model": "fixed_total",
       "total_entities": 36,
       "entities_per_dimension_by_level": {
@@ -52,7 +56,8 @@
         "Dimension count is the concurrency factor; do not invent a worker-thread setting.",
         "Fixed total entity work across dimension levels; each level must use equivalent entity types and deterministic fixtures.",
         "The current adapter's synthetic tick completion and summon acknowledgements are not direct entity-action counters."
-      ]
+      ],
+      "campaign_status": "blocked-until-direct-runtime-work-counters-exist"
     },
     {
       "id": "worldthreader-fixed-work-per-dimension",
@@ -61,7 +66,11 @@
       "mod_version_id": "hqEvFrrM",
       "compatibility": "version is listed for Minecraft 26.3 Fabric; server-pack build and runtime compatibility still require verification",
       "factor": "concurrently_ticking_dimensions",
-      "levels": [1, 2, 3],
+      "levels": [
+        1,
+        2,
+        3
+      ],
       "work_model": "fixed_per_dimension",
       "entities_per_dimension": 12,
       "total_entities_by_level": {
@@ -89,14 +98,20 @@
       "notes": [
         "Fixed workload per active dimension; aggregate work intentionally rises with dimension count.",
         "This is a capacity-scaling curve, not a constant-work speedup comparison."
-      ]
+      ],
+      "campaign_status": "blocked-until-direct-runtime-work-counters-exist"
     },
     {
       "id": "fabrolia-fixed-work-per-island",
       "mod": "Fabrolia",
       "compatibility": "blocked on Minecraft 26.4 test matrix; repository currently targets 26.3",
       "factor": "isolated_world_islands",
-      "levels": [1, 2, 4, 8],
+      "levels": [
+        1,
+        2,
+        4,
+        8
+      ],
       "work_model": "fixed_per_island",
       "entities_per_island": 12,
       "comparison_groups": [
@@ -116,14 +131,20 @@
         "Do not hard-code island spacing until the selected Fabrolia build's region grouping and merge rules are inspected.",
         "Eight islands on a four-vCPU runner are a concurrency/oversubscription workload, not eight-core scaling.",
         "Fabrolia is experimental; keep alpha stability and compatibility checks separate from performance validity."
-      ]
+      ],
+      "campaign_status": "blocked-incompatible-minecraft-version"
     },
     {
       "id": "fabrolia-fixed-total-work",
       "mod": "Fabrolia",
       "compatibility": "blocked on Minecraft 26.4 test matrix; repository currently targets 26.3",
       "factor": "isolated_world_islands",
-      "levels": [1, 2, 4, 8],
+      "levels": [
+        1,
+        2,
+        4,
+        8
+      ],
       "work_model": "fixed_total",
       "total_entities": 24,
       "entities_per_island_by_level": {
@@ -148,7 +169,8 @@
       "notes": [
         "Fixed total entity work across island levels; only spatial distribution and concurrency opportunities change.",
         "Six and three entities per island are pilot fixture sizes, not yet validated as pool-saturating."
-      ]
+      ],
+      "campaign_status": "blocked-incompatible-minecraft-version"
     },
     {
       "id": "scalablelux-parallel-light-updates",
@@ -156,7 +178,11 @@
       "mod_version": "0.3.0-alpha.0.7-fabric-mc26.3",
       "compatibility": "CurseForge file 9846025 is listed for Minecraft 26.3 Fabric; exact artifact checksum and effective parallel-light settings remain to be verified",
       "factor": "simultaneous_light_update_regions",
-      "levels": [1, 2, 4],
+      "levels": [
+        1,
+        2,
+        4
+      ],
       "work_model": "fixed_total_light_transitions",
       "comparison_groups": [
         "vanilla-lighting-baseline",
@@ -176,7 +202,8 @@
       "notes": [
         "ScalableLux is a lighting-engine candidate, not a general dimension or region tick scheduler.",
         "Do not interpret region count as configured worker-thread count."
-      ]
+      ],
+      "campaign_status": "separate-lighting-only-workload"
     }
   ]
 }

@@ -181,7 +181,15 @@ def apply_runtime_overlay(server_root, overlay):
         else:
             root_lines.append(rendered)
     lines = root_lines + section_lines
-    path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    rendered_config = "\n".join(lines).rstrip() + "\n"
+    try:
+        parsed_config = tomllib.loads(rendered_config)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"candidate TOML config is invalid after overlay: {exc}") from exc
+    for key, value in overlay["settings"].items():
+        if parsed_config.get(key) != value:
+            raise ValueError(f"candidate root TOML setting {key!r} was not applied")
+    path.write_text(rendered_config, encoding="utf-8")
     return {
         "mod_id": overlay["mod_id"],
         "mod_version": overlay["expected_version"],
@@ -464,6 +472,106 @@ def collect_runtime_metadata(server_root, process_pid, start_command, overlay_re
         "mods": mods,
         "mod_metadata_error": mod_metadata_error,
         "runtime_overlays": overlay_results or [],
+    }
+
+
+def validate_runtime_metadata(
+    metadata,
+    expected_java_major=None,
+    expected_minecraft_version=None,
+    expected_server_pack_sha256=None,
+):
+    """Fail closed on missing hardware, JVM, server, and Fabric mod identity."""
+    errors = []
+    if not isinstance(metadata, dict):
+        return {"valid": False, "errors": ["runtime metadata must be an object"]}
+
+    hardware = metadata.get("hardware")
+    if not isinstance(hardware, dict):
+        errors.append("hardware metadata must be an object")
+        hardware = {}
+    for field in ("processor", "logical_cpu_count", "physical_memory_bytes"):
+        value = hardware.get(field)
+        if (
+            value is None
+            or (field != "processor" and (type(value) is not int or value < 1))
+            or (field == "processor" and (not isinstance(value, str) or not value.strip()))
+        ):
+            errors.append(f"required hardware metadata field {field!r} is missing or invalid")
+
+    if metadata.get("mod_metadata_error"):
+        errors.append("Fabric mod metadata could not be read")
+    mods = metadata.get("mods")
+    if not isinstance(mods, list) or not mods:
+        errors.append("Fabric mod metadata list is empty")
+        mods = []
+    for index, mod in enumerate(mods):
+        if not isinstance(mod, dict):
+            errors.append(f"mods[{index}] must be an object")
+            continue
+        for field in ("id", "version", "sha256"):
+            value = mod.get(field)
+            if not isinstance(value, str) or not value.strip():
+                errors.append(f"mods[{index}].{field} is missing")
+        digest = mod.get("sha256")
+        if isinstance(digest, str) and not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+            errors.append(f"mods[{index}].sha256 is not a SHA-256 digest")
+
+    jvm = metadata.get("jvm")
+    if not isinstance(jvm, dict):
+        errors.append("JVM metadata must be an object")
+        jvm = {}
+    version_lines = jvm.get("version_output")
+    if not isinstance(version_lines, list) or not version_lines:
+        errors.append("JVM version output is missing")
+        version_lines = []
+    if jvm.get("probe_error"):
+        errors.append("Java executable version probe failed")
+    version_text = "\n".join(str(line) for line in version_lines)
+    version_match = re.search(
+        r'(?:version\s+["]|openjdk\s+)([0-9]+)',
+        version_text,
+        re.IGNORECASE,
+    )
+    observed_java_major = int(version_match.group(1)) if version_match else None
+    if observed_java_major is None:
+        errors.append("JVM major version could not be parsed")
+    elif expected_java_major is not None:
+        try:
+            expected_java_major = int(expected_java_major)
+        except (TypeError, ValueError):
+            errors.append("expected Java major must be an integer")
+        else:
+            if observed_java_major != expected_java_major:
+                errors.append(
+                    f"JVM major mismatch: expected {expected_java_major}, observed {observed_java_major}"
+                )
+
+    server = metadata.get("server")
+    if not isinstance(server, dict):
+        errors.append("server metadata must be an object")
+        server = {}
+    if not isinstance(server.get("minecraft_version"), str) or not server["minecraft_version"]:
+        errors.append("server Minecraft version is missing")
+    elif expected_minecraft_version is not None and server["minecraft_version"] != expected_minecraft_version:
+        errors.append(
+            f"Minecraft version mismatch: expected {expected_minecraft_version}, "
+            f"observed {server['minecraft_version']}"
+        )
+    if not isinstance(server.get("loader"), str) or not server["loader"]:
+        errors.append("server loader metadata is missing")
+    pack_digest = server.get("server_pack_sha256")
+    if not isinstance(pack_digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", pack_digest):
+        errors.append("server-pack SHA-256 metadata is missing or invalid")
+    elif expected_server_pack_sha256 is not None and pack_digest != expected_server_pack_sha256:
+        errors.append("server-pack SHA-256 does not match the pinned configuration")
+
+    return {
+        "valid": not errors,
+        "errors": errors,
+        "observed_java_major": observed_java_major,
+        "minecraft_version": server.get("minecraft_version"),
+        "mod_count": len(mods),
     }
 
 

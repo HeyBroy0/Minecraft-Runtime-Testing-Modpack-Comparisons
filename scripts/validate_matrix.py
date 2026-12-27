@@ -41,6 +41,11 @@ def validate_runtime_overlay(overlay, label):
     settings = overlay.get("settings")
     if not isinstance(settings, dict) or not settings:
         errors.append(f"{label}.settings must be a non-empty object")
+    elif any(
+        not isinstance(value, (str, bool, int)) or isinstance(value, float)
+        for value in settings.values()
+    ):
+        errors.append(f"{label}.settings values must be TOML strings, booleans, or integers")
     elif overlay.get("worker_setting") not in settings or settings.get(overlay.get("worker_setting")) != count:
         errors.append(f"{label}.worker_setting in settings must equal worker_count")
     regex = overlay.get("worker_verification_regex")
@@ -69,9 +74,17 @@ def validate_runtime_requirements(requirements, scenario_id):
     cores = requirements.get("required_cpu_cores")
     if cores is not None and (type(cores) is not int or cores < 1):
         errors.append(f"{scenario_id}: runtime_requirements.required_cpu_cores must be a positive integer")
-    for name in ("require_worker_verification", "require_per_thread_cpu"):
+    for name in ("require_worker_verification", "require_per_thread_cpu", "require_runtime_metadata"):
         if name in requirements and type(requirements[name]) is not bool:
             errors.append(f"{scenario_id}: runtime_requirements.{name} must be boolean")
+    expected_java = requirements.get("expected_java_major")
+    if expected_java is not None and (type(expected_java) is not int or expected_java < 1):
+        errors.append(f"{scenario_id}: runtime_requirements.expected_java_major must be a positive integer")
+    expected_minecraft = requirements.get("expected_minecraft_version")
+    if expected_minecraft is not None and (
+        not isinstance(expected_minecraft, str) or not expected_minecraft.strip()
+    ):
+        errors.append(f"{scenario_id}: runtime_requirements.expected_minecraft_version must be a non-empty string")
     pools = requirements.get("required_thread_pools", [])
     if not isinstance(pools, list) or any(not isinstance(pool, str) or not pool.strip() for pool in pools):
         errors.append(f"{scenario_id}: runtime_requirements.required_thread_pools must be an array of non-empty strings")

@@ -80,12 +80,26 @@ def validate_campaign_plan(plan, repository_root):
         if not isinstance(runtime_requirements, dict):
             errors.append(f"{workload_id}: runtime_requirements is missing")
         else:
+            if runtime_requirements.get("required_cpu_cores") != 4:
+                errors.append(f"{workload_id}: required CPU quota/cpuset preflight must require all four runner vCPUs")
             if runtime_requirements.get("require_worker_verification") is not True:
                 errors.append(f"{workload_id}: effective worker verification must be mandatory")
             if runtime_requirements.get("require_per_thread_cpu") is not True:
                 errors.append(f"{workload_id}: per-thread CPU attribution must be mandatory")
+            if runtime_requirements.get("require_runtime_metadata") is not True:
+                errors.append(f"{workload_id}: runtime metadata must be mandatory")
+            if runtime_requirements.get("expected_java_major") != 25:
+                errors.append(f"{workload_id}: Java major must be pinned to 25")
+            if runtime_requirements.get("expected_minecraft_version") != "26.3":
+                errors.append(f"{workload_id}: Minecraft must remain pinned to 26.3")
             if expected["mod_id"] not in runtime_requirements.get("required_thread_pools", []):
                 errors.append(f"{workload_id}: required thread pool must be attributed by mod ID")
+            if runtime_requirements.get("require_runtime_metadata") is not True:
+                errors.append(f"{workload_id}: hardware/JVM/server/mod metadata must be mandatory")
+            if runtime_requirements.get("expected_java_major") != 25:
+                errors.append(f"{workload_id}: expected Java major must remain pinned to 25")
+            if runtime_requirements.get("expected_minecraft_version") != "26.3":
+                errors.append(f"{workload_id}: expected Minecraft version must remain pinned to 26.3")
         if not str(workload.get("runtime_status", "")).startswith("blocked-until"):
             errors.append(f"{workload_id}: workload must remain blocked until its server-side telemetry bridge exists")
 
