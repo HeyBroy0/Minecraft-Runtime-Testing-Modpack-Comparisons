@@ -133,6 +133,19 @@ jobs:
             --adapter "python adapters/server.py" \
             --output-dir results/raw
 
+      - name: Record total worker time and timeout headroom
+        if: always()
+        run: |
+          if [[ -f schedule.json && -f results/raw/execution-summary.json ]]; then
+            python scripts/runner-timing.py \
+              --started-epoch "$MCRT_WORKFLOW_STARTED_EPOCH" \
+              --timeout-minutes 360 \
+              --schedule schedule.json \
+              --results-dir results/raw \
+              --execution-summary results/raw/execution-summary.json \
+              --output results/runner-timing.json
+          fi
+
       - name: Analyze run measurements and repeatability
         if: always()
         env:
