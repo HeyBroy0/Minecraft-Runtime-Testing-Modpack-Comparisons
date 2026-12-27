@@ -171,7 +171,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mcrt-fabric-26.3-${{ env.MCRT_CAMPAIGN }}-${{ github.run_id }}
+          name: mcrt-fabric-26.3-${{ github.run_id }}
           path: |
             results/
             schedule.json
