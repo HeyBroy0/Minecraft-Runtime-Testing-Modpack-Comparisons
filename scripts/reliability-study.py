@@ -99,6 +99,12 @@ def paired_observations(records, baseline):
     grouped = {}
     for tick_count, blocks in by_ticks.items():
         observations = []
+        config_ids = sorted({
+            row["config_id"]
+            for block_rows in blocks.values()
+            for rows in block_rows.values()
+            for row in rows
+        })
         worker_time_by_block = {}
         for block, block_configs in blocks.items():
             all_run_rows = [
@@ -108,26 +114,24 @@ def paired_observations(records, baseline):
             ]
             runner_values = [row.get("runner_wall_seconds") for row in all_run_rows]
             cpu_values = [row.get("full_process_cpu_seconds") for row in all_run_rows]
+            complete_block = (
+                len(block_configs) == len(config_ids)
+                and len(all_run_rows) == len(config_ids)
+            )
             worker_time_by_block[block] = {
                 "wall_seconds": (
                     sum(runner_values)
-                    if len(all_run_rows) == len(block_configs)
+                    if complete_block
                     and all(isinstance(value, (int, float)) and value > 0 for value in runner_values)
                     else None
                 ),
                 "cpu_seconds": (
                     sum(cpu_values)
-                    if len(all_run_rows) == len(block_configs)
+                    if complete_block
                     and all(isinstance(value, (int, float)) and value > 0 for value in cpu_values)
                     else None
                 ),
             }
-        config_ids = sorted({
-            row["config_id"]
-            for block_rows in blocks.values()
-            for rows in block_rows.values()
-            for row in rows
-        })
         candidates = [config for config in config_ids if config != baseline]
         if not candidates:
             continue
