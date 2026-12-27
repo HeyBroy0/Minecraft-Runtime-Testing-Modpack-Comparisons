@@ -28,8 +28,8 @@ class ParallelWorkloadDesignTests(unittest.TestCase):
         ))
         fixed_per_dimension = by_id["worldthreader-fixed-work-per-dimension"]
         self.assertTrue(all(
-            count == fixed_per_dimension["entities_per_dimension"]
-            for count in fixed_per_dimension["total_entities_by_level"].values()
+            count == fixed_per_dimension["entities_per_dimension"] * int(level)
+            for level, count in fixed_per_dimension["total_entities_by_level"].items()
         ))
         self.assertNotIn("worker_threads", fixed_total)
 
