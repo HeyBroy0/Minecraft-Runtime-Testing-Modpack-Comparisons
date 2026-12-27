@@ -22,6 +22,11 @@ on:
         required: true
         default: 20261226
         type: number
+      enable_jfr:
+        description: Capture detailed Java Flight Recorder profiles (diagnostic; adds overhead)
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -40,6 +45,8 @@ jobs:
       MCRT_SCENARIO: ${{ inputs.scenario }}
       MCRT_REPETITIONS: ${{ inputs.repetitions }}
       MCRT_SEED: ${{ inputs.seed }}
+      MCRT_ENABLE_JFR: ${{ inputs.enable_jfr }}
+      MCRT_JFR_SETTINGS: profile
     steps:
       - name: Check out benchmark harness
         uses: actions/checkout@v4
