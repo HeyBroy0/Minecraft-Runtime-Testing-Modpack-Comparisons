@@ -21,11 +21,11 @@ Build a reproducible system for comparing Minecraft Fabric runtime performance a
 
 1. **Equivalent work:** pin game/loader/Java, mods and dependencies, config, world, workload, warm-up, and measurement window. Change only the intended candidate and required dependencies.
 2. **Paired randomized blocks:** every configuration appears once per block in seeded randomized order. Execute arms sequentially on one worker. Treat the block—not ticks or samples within one process—as the independent repetition unit.
-3. **Workload-specific conclusions:** keep unlike workloads separate. Begin with baseline versus one candidate; test combinations only when evidence or a plausible interaction warrants them.
+3. **Workload-specific conclusions:** keep unlike workloads separate. Begin with baseline versus one candidate; test combinations only when evidence or a plausible interaction warrants it.
 4. **Evidence first:** preserve raw JSON, logs, schedule, hashes, host metadata, and invalid-run reasons. Never silently discard failures or invent values.
 5. **Correctness before speed claims:** distinguish cheaper equivalent work from lower update frequency, reduced fidelity, omitted work, or changed simulation behavior.
 6. **Measurement honesty:** derived MSPT precision is not timer accuracy; workload-exposure proxies are not direct work counters; profiler runs can have overhead.
-7. **Safe execution:** use trusted inputs and least privilege. The build/reliability workflows require the standing parent/legal-guardian EULA approval gate. Never bypass or alter it.
+7. **Safe execution:** use trusted inputs and least privilege. A parent/legal guardian must review the current Minecraft EULA and Microsoft Services Agreement and authorize the benchmark activity. Each benchmark workflow must read the live repository Actions variable `MCRT_GUARDIAN_EULA_APPROVED` at the start of every run and proceed only when it is exactly `true`. Never bypass, remove, or cache this check.
 
 ## How an agent should work
 
@@ -41,7 +41,9 @@ Build a reproducible system for comparing Minecraft Fabric runtime performance a
 | Task | Read next |
 |---|---|
 | Understand implementation, source paths, workflow behavior, metric semantics, artifacts/data locations, or tool choices | [Agent implementation reference](docs/agent-implementation-reference.md) |
-| Change scheduling, measurements, workloads, analysis, or campaign design | [Benchmark protocol](docs/benchmark-protocol.md) and [multi-workload protocol](docs/multi-workload-benchmarks.md) |\n| Dispatch a normal server campaign | [Benchmark dispatcher](scripts/dispatch-benchmark.py) and [GitHub-only readiness](docs/github-only-readiness.md) |\n| Dispatch and collect the tick-length/block-count experiment | [Reliability-study dispatcher](scripts/dispatch-reliability-study.py) and [GitHub-only readiness](docs/github-only-readiness.md) |
+| Change scheduling, measurements, workloads, analysis, or campaign design | [Benchmark protocol](docs/benchmark-protocol.md) and [multi-workload protocol](docs/multi-workload-benchmarks.md) |
+| Dispatch a normal server campaign | [Benchmark dispatcher](scripts/dispatch-benchmark.py) and [GitHub-only readiness](docs/github-only-readiness.md) |
+| Dispatch and collect the tick-length/block-count experiment | [Reliability-study dispatcher](scripts/dispatch-reliability-study.py) and [GitHub-only readiness](docs/github-only-readiness.md) |
 | Understand the exact Gluon/Lithium/server-suite pins and comparison arms | [Gluon comparison scope](docs/gluon-comparison-scope.md) |
 | Interpret completed benchmark outcomes | [Four-workload results](docs/benchmark-results-2026-12-26-multi-workload.md) and [tick-sprint results](docs/benchmark-results-2026-12-26.md) |
 | Evaluate a mod or assemble a pack | [Mod inventory and research](docs/mod-inventory.md) |
