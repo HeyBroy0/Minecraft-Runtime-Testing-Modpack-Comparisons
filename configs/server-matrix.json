@@ -77,7 +77,7 @@
         "/summon minecraft:villager 5 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}",
         "/summon minecraft:villager 8 90 8 {PersistenceRequired:1b,Tags:[\"mcrt_entity_load\"]}"
       ],
-      "setup_wait_seconds": 3,
+      "setup_wait_seconds": 5,
       "benchmark_command": "/tick sprint 10000",
       "measurement_timeout_seconds": 1800,
       "metric_patterns": {
@@ -140,7 +140,7 @@
         "/setblock 15 80 0 minecraft:observer[facing=east]",
         "/setblock 16 80 0 minecraft:observer[facing=west]"
       ],
-      "setup_wait_seconds": 3,
+      "setup_wait_seconds": 5,
       "benchmark_command": "/tick sprint 10000",
       "measurement_timeout_seconds": 1800,
       "metric_patterns": {
