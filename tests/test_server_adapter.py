@@ -410,10 +410,11 @@ class ServerAdapterTests(unittest.TestCase):
             self.assertEqual(result["runtime_overlays"][0]["worker_count"], 2)
             self.assertEqual(result["runtime_overlays"][0]["mod_version"], "0.2.6-hotfix+alpha-26.3")
             self.assertEqual(result["metrics"]["mspt"], 3.5)
-            server_root = Path(result["runtime_metadata"]["server"]["server_root"])
-            applied = (server_root / "config" / "async.toml").read_text(encoding="utf-8")
-            self.assertIn("maxThreads = 2", applied)
-            self.assertIn("enableAsyncRandomTicks = false", applied)
+            overlay_result = result["runtime_overlays"][0]
+            self.assertEqual(overlay_result["config_path"], "config/async.toml")
+            self.assertEqual(overlay_result["settings"]["maxThreads"], 2)
+            self.assertFalse(overlay_result["settings"]["enableAsyncRandomTicks"])
+            self.assertEqual(len(overlay_result["sha256"]), 64)
 
     def test_local_pack_path_must_stay_inside_matrix_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
