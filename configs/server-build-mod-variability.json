@@ -160,24 +160,6 @@
       ]
     },
     {
-      "id": "candidate-krypton",
-      "template_id": "candidate-example",
-      "description": "Krypton only",
-      "mods": [
-        {
-          "name": "Krypton",
-          "slug": "krypton",
-          "project_id": "fQEb0iXm",
-          "version_id": "UugdIYJw",
-          "version_number": "0.3.2",
-          "provided_dependency_ids": [
-            "P7dR8mSH",
-            "wlxCP3za"
-          ]
-        }
-      ]
-    },
-    {
       "id": "candidate-clumps",
       "template_id": "candidate-example",
       "description": "Clumps only",
@@ -198,7 +180,7 @@
     {
       "id": "candidate-server-suite",
       "template_id": "candidate-example",
-      "description": "All pinned server-side replacements as one combined suite",
+      "description": "All eligible pinned server-side replacements combined; user-blocked candidates are excluded.",
       "mods": [
         {
           "name": "Lithium",
@@ -280,17 +262,6 @@
           ]
         },
         {
-          "name": "Krypton",
-          "slug": "krypton",
-          "project_id": "fQEb0iXm",
-          "version_id": "UugdIYJw",
-          "version_number": "0.3.2",
-          "provided_dependency_ids": [
-            "P7dR8mSH",
-            "wlxCP3za"
-          ]
-        },
-        {
           "name": "Clumps",
           "slug": "clumps",
           "project_id": "Wnxd13zP",
@@ -318,6 +289,17 @@
           "version_number": "3.0.1"
         }
       ]
+    }
+  ],
+  "excluded_candidates": [
+    {
+      "name": "Krypton",
+      "slug": "krypton",
+      "project_id": "fQEb0iXm",
+      "version_id": "UugdIYJw",
+      "version_number": "0.3.2",
+      "status": "blocked",
+      "reason": "User-confirmed compatibility problems in the target modpack. Retain this record; do not add Krypton to active profiles, candidate matrices, or rediscovery queues unless the user explicitly re-enables it."
     }
   ]
 }
