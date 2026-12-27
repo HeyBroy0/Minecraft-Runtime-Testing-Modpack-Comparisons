@@ -1,13 +1,17 @@
 name: Build and benchmark Fabric server packs
 
+# AI integrations without Actions API access can create a one-commit request branch.
+# See docs/ai-workflow-access.md; the request is still subject to guardian approval.
 on:
   push:
     branches:
       - benchmark/gluon-lithium-all-workloads
       - benchmark/gluon-suite-all-workloads
+      - 'ai-dispatch/multi-workload/**'
     paths:
       - benchmarks/dispatch-lithium-vs-gluon-all-workloads.md
       - benchmarks/dispatch-server-suite-vs-gluon-all-workloads.md
+      - benchmarks/ai-dispatch-request.json
   workflow_dispatch:
     inputs:
       campaign:
@@ -79,6 +83,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Load AI dispatch request from pushed branch
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ai-dispatch/multi-workload/')
+        run: python scripts/ai-dispatch-request.py --workflow multi-workload --github-env "$GITHUB_ENV"
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -163,7 +171,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mcrt-fabric-26.3-${{ env.MCRT_CAMPAIGN }}-${{ github.run_id }}
+          name: mcrt-fabric-26.3-${{ github.run_id }}
           path: |
             results/
             schedule.json

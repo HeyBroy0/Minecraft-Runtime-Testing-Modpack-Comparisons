@@ -1,6 +1,13 @@
 name: Build and run tick-count vs block-count reliability study
 
+# The push route lets AI integrations with Contents write access start this workflow.
+# See docs/ai-workflow-access.md; the same guardian approval gate applies.
 on:
+  push:
+    branches:
+      - 'ai-dispatch/reliability-study/**'
+    paths:
+      - benchmarks/ai-dispatch-request.json
   workflow_dispatch:
     inputs:
       campaign:
@@ -86,6 +93,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Load AI dispatch request from pushed branch
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ai-dispatch/reliability-study/')
+        run: python scripts/ai-dispatch-request.py --workflow reliability-study --github-env "$GITHUB_ENV"
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -179,7 +190,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mcrt-reliability-${{ env.MCRT_CAMPAIGN }}-${{ github.run_id }}
+          name: mcrt-reliability-${{ github.run_id }}
           path: |
             results/
             schedule.json
