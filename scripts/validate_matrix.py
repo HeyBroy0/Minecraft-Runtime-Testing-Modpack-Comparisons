@@ -110,8 +110,16 @@ def validate(data):
         setup_commands = scenario.get("setup_commands", [])
         if not isinstance(setup_commands, list) or any(not isinstance(command, str) or not command.strip() for command in setup_commands):
             errors.append(f"{scenario_id}: setup_commands must be an array of non-empty strings")
-        if not is_number(scenario.get("setup_wait_seconds", 0), allow_zero=True):
+        setup_wait = scenario.get("setup_wait_seconds", 0)
+        if not is_number(setup_wait, allow_zero=True):
             errors.append(f"{scenario_id}: setup_wait_seconds must be a non-negative number")
+            setup_wait = 0
+        setup_timeout = scenario.get("setup_timeout_seconds")
+        if setup_timeout is not None:
+            if not is_number(setup_timeout) or float(setup_timeout) < float(setup_wait):
+                errors.append(
+                    f"{scenario_id}: setup_timeout_seconds must be positive and at least setup_wait_seconds"
+                )
         if not is_number(scenario.get("measurement_timeout_seconds", 1800)):
             errors.append(f"{scenario_id}: measurement_timeout_seconds must be a positive number")
 
@@ -142,6 +150,9 @@ def validate(data):
                         errors.append(f"{scenario_id}: invalid setup check regex: {exc}")
                 if isinstance(expected_count, bool) or not isinstance(expected_count, int) or expected_count < 0:
                     errors.append(f"{scenario_id}: setup_output_checks[{index}].expected_count must be a non-negative integer")
+                metric_value = check.get("metric_value")
+                if metric_value is not None and not is_number(metric_value, allow_zero=True):
+                    errors.append(f"{scenario_id}: setup_output_checks[{index}].metric_value must be a finite number")
 
         forbidden_patterns = scenario.get("setup_forbidden_patterns", [])
         if not isinstance(forbidden_patterns, list) or any(not isinstance(pattern, str) or not pattern for pattern in forbidden_patterns):
