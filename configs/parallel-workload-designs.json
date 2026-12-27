@@ -153,8 +153,8 @@
     {
       "id": "scalablelux-parallel-light-updates",
       "mod": "ScalableLux",
-      "mod_version": "0.3.0-alpha.0.6-fabric-mc26.3",
-      "compatibility": "version listed for Minecraft 26.3 Fabric; exact artifact checksum and effective parallel-light settings remain to be verified",
+      "mod_version": "0.3.0-alpha.0.7-fabric-mc26.3",
+      "compatibility": "CurseForge file 9846025 is listed for Minecraft 26.3 Fabric; exact artifact checksum and effective parallel-light settings remain to be verified",
       "factor": "simultaneous_light_update_regions",
       "levels": [1, 2, 4],
       "work_model": "fixed_total_light_transitions",
