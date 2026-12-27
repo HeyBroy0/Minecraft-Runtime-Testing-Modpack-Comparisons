@@ -135,6 +135,94 @@ def output_reader(stream, lines, log_path):
 
 
 
+def collect_setup_output(lines, process, scenario):
+    """Collect setup output until every required acknowledgement arrives or times out.
+
+    setup_wait_seconds is a minimum settling interval, not the acknowledgement
+    deadline. This avoids rejecting valid commands whose server responses arrive
+    near the old fixed-window boundary.
+    """
+    minimum_wait = max(0.0, float(scenario.get("setup_wait_seconds", 5)))
+    timeout_seconds = max(
+        minimum_wait,
+        float(scenario.get("setup_timeout_seconds", max(30.0, minimum_wait))),
+    )
+    if timeout_seconds <= 0:
+        raise ValueError("setup_timeout_seconds must be positive.")
+
+    checks = scenario.get("setup_output_checks", [])
+    compiled_checks = [
+        (
+            check["metric_name"],
+            re.compile(check["pattern"], re.IGNORECASE),
+            int(check["expected_count"]),
+            check.get("metric_value"),
+        )
+        for check in checks
+    ]
+    counts = {name: 0 for name, _, _, _ in compiled_checks}
+    forbidden = [
+        (pattern, re.compile(pattern, re.IGNORECASE))
+        for pattern in scenario.get("setup_forbidden_patterns", [])
+    ]
+    captured = []
+    started = time.monotonic()
+    minimum_deadline = started + minimum_wait
+    deadline = started + timeout_seconds
+
+    def capture(line):
+        captured.append(line)
+        for name, pattern, _, _ in compiled_checks:
+            if pattern.search(line):
+                counts[name] += 1
+        for label, pattern in forbidden:
+            if pattern.search(line):
+                raise RuntimeError(
+                    f"Workload setup produced forbidden output matching {label!r}: "
+                    f"{line.strip()}"
+                )
+
+    while True:
+        now = time.monotonic()
+        complete = all(counts[name] == expected for name, _, expected, _ in compiled_checks)
+        exceeded = any(counts[name] > expected for name, _, expected, _ in compiled_checks)
+        if now >= minimum_deadline and (complete or exceeded):
+            break
+        remaining = deadline - now
+        if remaining <= 0:
+            break
+        try:
+            capture(lines.get(timeout=min(0.1, remaining)))
+        except queue.Empty:
+            continue
+
+    # Drain every line already delivered by the output-reader thread before
+    # validating exact counts, so buffered acknowledgements cannot be missed.
+    while True:
+        try:
+            capture(lines.get_nowait())
+        except queue.Empty:
+            break
+
+    elapsed = max(0.0, time.monotonic() - started)
+    errors = []
+    for name, _, expected, _ in compiled_checks:
+        observed = counts[name]
+        if observed != expected:
+            errors.append(f"{name} expected {expected}, observed {observed}")
+    if errors:
+        raise TimeoutError(
+            "Setup acknowledgement deadline reached after "
+            f"{elapsed:.2f}s: " + "; ".join(errors)
+        )
+
+    metrics = {"setup_output_lines_captured": len(captured)}
+    for name, _, _, metric_value in compiled_checks:
+        metrics[name] = counts[name] if metric_value is None else metric_value
+    metrics["setup_output_wait_seconds"] = elapsed
+    return captured, metrics
+
+
 def _read_one_process_snapshot(pid, captured_at):
     proc = Path("/proc") / str(pid)
     try:
@@ -397,42 +485,10 @@ def main():
         for command in scenario.get("setup_commands", []):
             process.stdin.write(command + "\n")
             process.stdin.flush()
-        setup_wait = max(0.0, float(scenario.get("setup_wait_seconds", 5)))
-        setup_output_lines = []
-        setup_deadline = time.monotonic() + setup_wait
-        while True:
-            remaining = setup_deadline - time.monotonic()
-            try:
-                if remaining > 0:
-                    setup_line = lines.get(timeout=min(0.1, remaining))
-                else:
-                    setup_line = lines.get_nowait()
-            except queue.Empty:
-                if remaining <= 0:
-                    break
-                continue
-            setup_output_lines.append(setup_line)
 
-        setup_metrics = {"setup_output_lines_captured": len(setup_output_lines)}
-        for check in scenario.get("setup_output_checks", []):
-            metric_name = check["metric_name"]
-            pattern = re.compile(check["pattern"], re.IGNORECASE)
-            observed = sum(1 for setup_line in setup_output_lines if pattern.search(setup_line))
-            expected = int(check["expected_count"])
-            setup_metrics[metric_name] = observed
-            if observed != expected:
-                raise RuntimeError(
-                    f"Workload setup check {metric_name} expected {expected}, observed {observed}."
-                )
-
-        for forbidden in scenario.get("setup_forbidden_patterns", []):
-            pattern = re.compile(forbidden, re.IGNORECASE)
-            matches = [line for line in setup_output_lines if pattern.search(line)]
-            if matches:
-                raise RuntimeError(
-                    f"Workload setup produced forbidden output matching {forbidden!r}: "
-                    f"{matches[0].strip()}"
-                )
+        setup_output_lines, setup_metrics = collect_setup_output(
+            lines, process, scenario
+        )
 
         setup_end_snapshot = read_process_snapshot(process.pid)
         workload_setup_seconds = time.monotonic() - setup_started
