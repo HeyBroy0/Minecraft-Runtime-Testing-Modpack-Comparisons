@@ -1,0 +1,323 @@
+{
+  "minecraft_version": "26.3",
+  "java_version": "25",
+  "fabric_loader_version": "0.20.1",
+  "fabric_installer_version": "2.0.1",
+  "java_heap_gb": 2,
+  "bootstrap_timeout_seconds": 900,
+  "server_startup_timeout_seconds": 900,
+  "server_properties": {
+    "server-port": "25565",
+    "online-mode": "true",
+    "server-ip": "127.0.0.1",
+    "difficulty": "normal",
+    "gamemode": "survival",
+    "max-players": "1",
+    "view-distance": "6",
+    "simulation-distance": "6",
+    "spawn-protection": "0",
+    "enable-command-block": "true",
+    "pvp": "false",
+    "allow-flight": "true",
+    "max-tick-time": "60000"
+  },
+  "common_mods": [
+    {
+      "name": "Fabric API",
+      "slug": "fabric-api",
+      "project_id": "P7dR8mSH",
+      "version_id": "wlxCP3za",
+      "version_number": "0.169.4+26.3",
+      "provided_dependency_ids": [
+        "P7dR8mSH",
+        "wlxCP3za"
+      ]
+    }
+  ],
+  "campaign_id": "mod-variability-sweep",
+  "baseline_id": "baseline-suite",
+  "candidate_template_id": "candidate-example",
+  "profiles": [
+    {
+      "id": "candidate-lithium",
+      "template_id": "candidate-example",
+      "description": "Lithium only",
+      "mods": [
+        {
+          "name": "Lithium",
+          "slug": "lithium",
+          "project_id": "gvQqBUqZ",
+          "version_id": "W9og9eYF",
+          "version_number": "mc26.3-0.26.6-fabric",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-servercore",
+      "template_id": "candidate-example",
+      "description": "ServerCore only",
+      "mods": [
+        {
+          "name": "ServerCore",
+          "slug": "servercore",
+          "project_id": "4WWQxlQP",
+          "version_id": "YNdFPSov",
+          "version_number": "1.5.21+26.3",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-alternate-current",
+      "template_id": "candidate-example",
+      "description": "Alternate Current only",
+      "mods": [
+        {
+          "name": "Alternate Current",
+          "slug": "alternate-current",
+          "project_id": "r0v8vy1s",
+          "version_id": "nSBWPz6x",
+          "version_number": "mc26.3-1.9.0",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-fast-noise",
+      "template_id": "candidate-example",
+      "description": "Fast Noise with required ZConfig helper",
+      "mods": [
+        {
+          "name": "Fast Noise (Noisium successor)",
+          "slug": "zfastnoise",
+          "project_id": "OnlVIpq5",
+          "version_id": "spz6mS8r",
+          "version_number": "1.1.3+26.3",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za",
+            "4qmvXRB9",
+            "tsgt79sG"
+          ]
+        },
+        {
+          "name": "ZConfig (Fast Noise library dependency)",
+          "slug": "zconfig",
+          "project_id": "4qmvXRB9",
+          "version_id": "tsgt79sG",
+          "version_number": "1.0.0+26.x",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-ferritecore",
+      "template_id": "candidate-example",
+      "description": "FerriteCore only",
+      "mods": [
+        {
+          "name": "FerriteCore",
+          "slug": "ferrite-core",
+          "project_id": "uXXizFIs",
+          "version_id": "d5ddUdiB",
+          "version_number": "9.0.0-fabric",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-modernfix-mvus",
+      "template_id": "candidate-example",
+      "description": "ModernFix-mVUS only",
+      "mods": [
+        {
+          "name": "ModernFix-mVUS (26.3-compatible fork)",
+          "slug": "modernfix-mvus",
+          "project_id": "TjSm1wrD",
+          "version_id": "pa9cAfYg",
+          "version_number": "5.27.20-build.2",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-krypton",
+      "template_id": "candidate-example",
+      "description": "Krypton only",
+      "mods": [
+        {
+          "name": "Krypton",
+          "slug": "krypton",
+          "project_id": "fQEb0iXm",
+          "version_id": "UugdIYJw",
+          "version_number": "0.3.2",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-clumps",
+      "template_id": "candidate-example",
+      "description": "Clumps only",
+      "mods": [
+        {
+          "name": "Clumps",
+          "slug": "clumps",
+          "project_id": "Wnxd13zP",
+          "version_id": "J4I1wxJZ",
+          "version_number": "26.3.2",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-server-suite",
+      "template_id": "candidate-example",
+      "description": "All pinned server-side replacements as one combined suite",
+      "mods": [
+        {
+          "name": "Lithium",
+          "slug": "lithium",
+          "project_id": "gvQqBUqZ",
+          "version_id": "W9og9eYF",
+          "version_number": "mc26.3-0.26.6-fabric",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        },
+        {
+          "name": "ServerCore",
+          "slug": "servercore",
+          "project_id": "4WWQxlQP",
+          "version_id": "YNdFPSov",
+          "version_number": "1.5.21+26.3",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        },
+        {
+          "name": "Alternate Current",
+          "slug": "alternate-current",
+          "project_id": "r0v8vy1s",
+          "version_id": "nSBWPz6x",
+          "version_number": "mc26.3-1.9.0",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        },
+        {
+          "name": "Fast Noise (Noisium successor)",
+          "slug": "zfastnoise",
+          "project_id": "OnlVIpq5",
+          "version_id": "spz6mS8r",
+          "version_number": "1.1.3+26.3",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za",
+            "4qmvXRB9",
+            "tsgt79sG"
+          ]
+        },
+        {
+          "name": "ZConfig (Fast Noise library dependency)",
+          "slug": "zconfig",
+          "project_id": "4qmvXRB9",
+          "version_id": "tsgt79sG",
+          "version_number": "1.0.0+26.x",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        },
+        {
+          "name": "FerriteCore",
+          "slug": "ferrite-core",
+          "project_id": "uXXizFIs",
+          "version_id": "d5ddUdiB",
+          "version_number": "9.0.0-fabric",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        },
+        {
+          "name": "ModernFix-mVUS (26.3-compatible fork)",
+          "slug": "modernfix-mvus",
+          "project_id": "TjSm1wrD",
+          "version_id": "pa9cAfYg",
+          "version_number": "5.27.20-build.2",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        },
+        {
+          "name": "Krypton",
+          "slug": "krypton",
+          "project_id": "fQEb0iXm",
+          "version_id": "UugdIYJw",
+          "version_number": "0.3.2",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        },
+        {
+          "name": "Clumps",
+          "slug": "clumps",
+          "project_id": "Wnxd13zP",
+          "version_id": "J4I1wxJZ",
+          "version_number": "26.3.2",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "candidate-gluon",
+      "template_id": "candidate-example",
+      "description": "Gluon only",
+      "mods": [
+        {
+          "name": "Gluon",
+          "source": "curseforge",
+          "project_id": 1508245,
+          "file_id": 9964962,
+          "filename": "Gluon-Fabric-3.0.1.jar",
+          "mod_id": "gluon",
+          "version_number": "3.0.1"
+        }
+      ]
+    }
+  ]
+}
