@@ -40,3 +40,37 @@ Before analysis, `scripts/runner-timing.py` records workflow elapsed time, the c
 ## Scope boundary
 
 These four workloads cover server tick throughput, entity AI, redstone block updates, and chunk generation. They do not measure real-client networking; that requires a separate, protocol-aware client harness and should not be represented by a server-only tick benchmark. They also do not test rendering/UI performance because this is a dedicated-server project.
+
+
+## Work completed and process cost
+
+A valid run records the synthetic tick count requested by the scenario and, when the sprint completion measurements arrive, the same count as completed. It reports synthetic ticks per benchmark wall-second and per measured server-process CPU-second. The ratio of CPU-seconds to wall-seconds is also recorded as average logical CPU cores consumed; it can exceed 1.0 when the server uses multiple cores.
+
+The adapter takes process-counter snapshots around the benchmark command interval and samples process memory/thread count approximately every 200 ms. Available fields include:
+
+- CPU seconds, peak RSS, start/end RSS, and peak thread count during the measured interval.
+- Minor/major page-fault deltas, voluntary/non-voluntary context-switch deltas, and process read/write byte deltas.
+- The existing full-process CPU time and peak RSS, which include startup and shutdown and should not be confused with benchmark-interval costs.
+
+Known workload volume is also exposed separately from measured work: entity scenarios report nominal entity-ticks (villager count × requested synthetic ticks); redstone scenarios report nominal observer-block-ticks (observer count × requested synthetic ticks); chunk generation reports the requested chunk count, not a claim that all requested chunks were newly generated. These are workload-exposure measures, not direct instrumentation counts of AI decisions, redstone updates, or newly generated chunks. The benchmark's exact common work unit remains the requested/completed synthetic ticks.
+
+Process counters are available on Linux /proc; missing counters are omitted rather than fabricated. RSS and thread peaks are sampled, so brief spikes between samples can be missed.
+
+## Optional Java Flight Recorder diagnostics
+
+The dedicated-server benchmark and reliability-study workflows can opt into JFR with the enable_jfr dispatch input. It writes one .jfr recording per server process under results/raw/, using the JDK's profile settings by default. JFR is disabled by default because detailed profiling can add runtime overhead. Keep it off for the primary throughput/reliability measurements; use a separate diagnostic campaign with the same settings across configurations when investigating CPU samples, GC pauses, allocation, or thread contention. The recording is preserved as an artifact for inspection with JDK Mission Control or the JDK jfr command-line tool.
+
+## Tick-count versus block-count reliability experiment
+
+Use the manual workflow .github/workflows/reliability-study.yml to vary sprint length and independent repetitions in one randomized factorial schedule. The default design creates three tick-length levels (10,000, 25,000, and 50,000 synthetic ticks) and 12 randomized blocks. Every block contains every selected tick-length scenario and every eligible configuration; run order is randomized within each workload and block. With two configurations, the default creates 72 server processes.
+
+This design permits two comparisons without changing both factors at once:
+
+1. **Tick length effect:** compare 10k, 25k, and 50k runs at the same paired-block count.
+2. **Block-count effect:** at the shortest tick length, compare the first 2, 3, …, 12 paired blocks.
+
+The reliability report includes paired effect median, sample standard deviation and MAD in percentage points, a bootstrap 95% interval for the median effect when at least three pairs exist, within-configuration MSPT coefficient of variation, and distance from each prefix estimate to the campaign's final median. The last measure is a convergence diagnostic against this campaign's own final estimate—not an independent ground truth. Bootstrap intervals with few blocks are approximate and should not be treated as a significance test.
+
+**The block is the independent repetition unit.** Thousands of ticks inside one sprint are correlated observations within one server process; they are not thousands of independent samples. Longer sprints can reduce timer-resolution and fixed-overhead effects, but they also change run duration and the chance of GC/thermal state changes. More randomized blocks provide more independent repetitions and are generally the stronger way to estimate between-run variability. The experiment measures the size of each effect on this specific server/workload rather than assuming either method always wins.
+
+For a fair primary run, leave JFR disabled. Run the workload with at least two tick lengths and enough blocks to expose run-to-run variation, then use the reliability markdown and raw JSON/telemetry artifacts to inspect the precision curves.
