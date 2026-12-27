@@ -28,7 +28,7 @@ For the multi-workload workflow, set `workloads` to `all` or a comma-separated s
 - `redstone-clock`
 - `chunk-generation`
 
-For example, `"workloads": "tick-sprint,redstone-clock"` runs only those two workload classes. The request can select `lithium-vs-gluon` or `suite-vs-gluon`; the request validator strictly checks field names/types, supported IDs, repetitions, seeds, duplicates, and bounds before pack building.
+For example, `"workloads": "tick-sprint,redstone-clock"` runs only those two workload classes. The request can select `lithium-vs-gluon`, `suite-vs-gluon`, or `mod-variability-sweep`; the last option runs the currently eligible individual profiles, combined suite, and Gluon. It is now available through both the multi-workload and reliability-study request routes, and the manual multi-workload workflow selector. The request validator strictly checks field names/types, supported IDs, repetitions, seeds, duplicates, and bounds before pack building.
 
 Example multi-workload request:
 
@@ -58,7 +58,7 @@ The reliability workflow takes one `scenario` per request (`tick-sprint`, `entit
 }
 ```
 
-The optional `mod-variability-sweep` campaign is available on the reliability-study route. It tests eligible individual profiles plus the combined suite and Gluon. User-blocked candidates are excluded and are preserved only as `excluded_candidates` metadata; see [mod inventory](mod-inventory.md).
+The multi-workload route can select `mod-variability-sweep` together with any workload subset. Use it for ordinary per-workload comparisons across the individual-mod profiles. Use the reliability-study route when you need to compare multiple tick-count levels for one scenario. User-blocked candidates are excluded and are preserved only as `excluded_candidates` metadata; see [mod inventory](mod-inventory.md).
 
 ## AI-agent dispatch procedure
 
