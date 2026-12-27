@@ -1,54 +1,55 @@
 # AI-accessible GitHub Actions workflows
 
-## Why this dispatch path exists
+## Purpose
 
-The benchmark workflows support GitHub's `workflow_dispatch` event, but an AI-connected GitHub integration may have repository-content write access without exposing the Actions API operation needed to call `workflow_dispatch`. Repository YAML cannot grant that missing permission to an external integration.
+An AI-connected GitHub integration may be able to create branches and commits but lack the Actions API permission needed to invoke `workflow_dispatch`. The push-request route lets that AI start the **existing** benchmark workflow without adding a second execution implementation.
 
-To keep the workflows callable by an AI agent using the repository's branch and file tools, the two benchmark workflows also accept a narrowly scoped **push request**. The agent creates a fresh branch from `main` and commits one validated JSON request file. That commit triggers the existing benchmark workflow; it does not create a second implementation of the benchmark.
+Use native `workflow_dispatch` when the connected integration has Actions write access. Otherwise use the push-request route below. Repository YAML cannot grant the external integration permissions it does not have.
 
-This path requires the connected GitHub integration to have permission to create branches and commits (`Contents: write`). The integration's commit identity must be allowed to trigger repository push workflows. A commit made by GitHub Actions using the special `GITHUB_TOKEN` does not recursively trigger workflows; if an integration suppresses push events, use a connection/token that can trigger Actions or grant the integration the official Actions `write` permission and use native `workflow_dispatch`.
+## One request, one workflow run
 
-## Supported request routes
+The request path is always `benchmarks/ai-dispatch-request.json`. Create a **fresh branch from current `main` for each run**, using one of these prefixes:
 
-The request file path is always:
-
-`benchmarks/ai-dispatch-request.json`
-
-Use a new branch for every run. Do not reuse a branch: the branch name is the run's isolation/concurrency key, and the request commit is the immutable record of the selected parameters.
-
-| Workflow | Branch prefix | Actions workflow |
+| Request type | Branch prefix | Workflow |
 |---|---|---|
-| Multi-workload comparison | `ai-dispatch/multi-workload/<unique-id>` | `.github/workflows/build-and-benchmark-server.yml` |
-| Reliability study | `ai-dispatch/reliability-study/<unique-id>` | `.github/workflows/reliability-study.yml` |
+| One or more selected server workloads | `ai-dispatch/multi-workload/<unique-id>` | `.github/workflows/build-and-benchmark-server.yml` |
+| One workload across tick-count levels | `ai-dispatch/reliability-study/<unique-id>` | `.github/workflows/reliability-study.yml` |
 
-The trigger requires both the matching branch prefix and a commit that changes the exact request-file path. A branch creation alone does not run anything; the request-file commit is the trigger.
+Only a commit changing that exact request path on the matching prefix triggers a workflow. Branch creation alone does not. Do not reuse a request branch; the request commit is the immutable campaign-parameter record and the branch isolates concurrency.
 
-## Multi-workload request
+The integration needs `Contents: write` to create the branch/commit, and its commit identity must be allowed to trigger push workflows. A GitHub Actions commit made with `GITHUB_TOKEN` does not recursively trigger another workflow.
 
-Example contents for `benchmarks/ai-dispatch-request.json`:
+## Select workloads rather than running everything
+
+For the multi-workload workflow, set `workloads` to `all` or a comma-separated subset of the IDs:
+
+- `tick-sprint`
+- `entity-ai`
+- `redstone-clock`
+- `chunk-generation`
+
+For example, `"workloads": "tick-sprint,redstone-clock"` runs only those two workload classes. The request can select `lithium-vs-gluon` or `suite-vs-gluon`; the request validator strictly checks field names/types, supported IDs, repetitions, seeds, duplicates, and bounds before pack building.
+
+Example multi-workload request:
 
 ```json
 {
   "workflow": "multi-workload",
   "campaign": "lithium-vs-gluon",
-  "workloads": "all",
+  "workloads": "tick-sprint,redstone-clock",
   "repetitions": 3,
   "seed": 20261228,
   "world_seed": "20261228"
 }
 ```
 
-Allowed campaigns are `lithium-vs-gluon`, `suite-vs-gluon`, and `mod-variability-sweep`. The mod-variability sweep uses a common Fabric API baseline plus separate candidate packs for Lithium, ServerCore, Alternate Current, Fast Noise (+ ZConfig), FerriteCore, ModernFix-mVUS, Krypton, Clumps, the combined server suite, and Gluon. For reliability studies, the scenario must be one of `tick-sprint`, `entity-ai`, `redstone-clock`, or `chunk-generation`. Repetitions are bounded to 3–12; seeds must be non-negative 32-bit integers and world seeds must be signed 64-bit integers.
-
-## Reliability-study request
-
-Example contents:
+The reliability workflow takes one `scenario` per request (`tick-sprint`, `entity-ai`, `redstone-clock`, or `chunk-generation`) and varies the listed `tick_counts`; `enable_jfr` should remain `false` for primary timing.
 
 ```json
 {
   "workflow": "reliability-study",
   "campaign": "lithium-vs-gluon",
-  "scenario": "tick-sprint",
+  "scenario": "entity-ai",
   "tick_counts": "10000,25000,50000",
   "repetitions": 12,
   "seed": 20261228,
@@ -57,34 +58,39 @@ Example contents:
 }
 ```
 
-Scenarios are limited to the four benchmark workloads. At least two distinct tick counts are required; each must be between 1 and 1,000,000. Repetitions are bounded to 3–12. JFR must be a JSON boolean and should remain `false` for primary performance measurements because profiling adds overhead.
+The optional `mod-variability-sweep` campaign is available on the reliability-study route. It tests eligible individual profiles plus the combined suite and Gluon. User-blocked candidates are excluded and are preserved only as `excluded_candidates` metadata; see [mod inventory](mod-inventory.md).
 
-The parser in `scripts/ai-dispatch-request.py` rejects missing or extra fields, unknown campaign/workload/scenario IDs, duplicate values, invalid types, out-of-range numbers, and multi-line values before any pack build or Minecraft launch. It writes only validated `MCRT_*` environment variables for the selected existing workflow.
+## AI-agent dispatch procedure
 
-## AI-agent procedure
+When the user explicitly requests a benchmark:
 
-When the user explicitly asks to launch a benchmark:
+1. Read this guide and the target workflow from current `main`.
+2. Confirm the campaign, selected workload(s)/scenario, blocks, tick counts, seeds, and JFR choice. Do not silently change experimental parameters.
+3. Create a fresh branch from the current `main` SHA with the matching prefix and a unique, lowercase run ID.
+4. Add exactly one file: `benchmarks/ai-dispatch-request.json`. Do not change code, workflows, configs, or docs on the request branch.
+5. Confirm GitHub created the Actions run on that exact branch; report its URL and status.
+6. Inspect the workflow conclusion and uploaded artifacts before reporting results.
 
-1. Read this document and the target workflow from the current `main` branch.
-2. Confirm the requested campaign, workload/scenario, repetition count, seeds, and JFR setting. Do not silently change experimental parameters.
-3. Create a fresh branch from the current `main` commit using the appropriate prefix above and a unique, lowercase ID.
-4. Add exactly one file, `benchmarks/ai-dispatch-request.json`, containing the appropriate schema above. Do not change workflow code, scripts, matrices, or other files on the dispatch branch.
-5. Find the Actions run by its workflow name and exact branch. Report its run URL and status; do not claim it started until GitHub reports the run.
-6. When it completes, inspect the conclusion and artifacts before reporting benchmark results.
+A dispatch is a real benchmark launch, not a dry run. Do not create these branches/requests for ordinary repository edits.
 
-For repository edits that are not an explicit request to run a benchmark, do not create an `ai-dispatch/**` branch or the request file. The push is an execution request, not a harmless configuration commit.
+## Request-branch lifecycle
 
-## Safety and authorization
+The workflow copies the exact request JSON into the uploaded campaign artifact as `results/dispatch-request.json`.
 
-Both push routes enter the same existing workflows and retain the mandatory, per-run parent/legal-guardian approval check for the Minecraft EULA and Microsoft Services Agreement. The request schema cannot set or override `MCRT_GUARDIAN_EULA_APPROVED`; the workflow reads the live repository variable and fails closed unless it is exactly `true`.
+- **Successful run:** after the campaign job and artifact-upload step succeed, a narrowly permissioned cleanup job deletes the one-use request branch. The Actions run and artifact remain as the durable execution record.
+- **Failed, cancelled, or guardian-blocked run:** the request branch is retained for diagnosis; it is not auto-deleted.
+- **Manual `workflow_dispatch`:** does not create a request branch and therefore does not run branch cleanup.
 
-The workflows continue to use read-only repository permissions during execution, pinned build inputs, randomized sequential runs, and the existing six-hour job timeout. The dispatch commit does not distribute Minecraft server files; the workflow's artifact policy remains unchanged.
+Only the cleanup job receives `contents: write`; benchmark jobs remain read-only. Cleanup validates the branch namespace before deletion. If cleanup itself fails, the branch remains and can be removed later; this does not change the benchmark result.
 
-If the push-triggered run does not appear, do not retry with arbitrary commits. Check that the branch and path match the table, that the integration has Contents write access, and that its commit identity is permitted to trigger Actions. If the connected integration only has read access or its commits suppress Actions events, repository configuration alone cannot fix that limitation; use native `workflow_dispatch` through a GitHub connection with Actions write access or an authenticated local GitHub CLI session.
+## Approval and trust requirements
 
-## Related documentation
+Both workflow routes retain the live parent/legal-guardian approval check. The repository Actions variable `MCRT_GUARDIAN_EULA_APPROVED` must equal the text `true` on each run. The JSON request cannot set or override it. Never bypass this gate.
 
-- [Multi-workload benchmark protocol](multi-workload-benchmarks.md)
+The push request path requires the integration's commit to trigger repository push workflows. If no run appears, verify the branch prefix, exact changed path, and integration permissions rather than adding arbitrary commits. If the integration cannot trigger pushes, use `workflow_dispatch` through an authorized GitHub connection with Actions write access or the authenticated local GitHub CLI dispatchers.
+
+## Related references
+
+- [Multi-workload protocol](multi-workload-benchmarks.md)
+- [Local GitHub CLI and manual workflows](github-only-readiness.md)
 - [Parent/guardian approval](parent-guardian-approval.md)
-- [Reliability-study workflow](../.github/workflows/reliability-study.yml)
-- [Multi-workload workflow](../.github/workflows/build-and-benchmark-server.yml)

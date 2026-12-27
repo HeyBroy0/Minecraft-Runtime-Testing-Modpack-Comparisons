@@ -37,3 +37,7 @@ Use a baseline plus single-mod additions to estimate main effects. Add pairwise 
 - earlier results suggest an interaction.
 
 Avoid a full power-set of all installed mods. It grows exponentially and spends most of the test budget on combinations with little explanatory value.
+
+## Cross-domain interactions
+
+Configurations marked `requires_explicit_interaction: true` are excluded by default. They may be included only with the scheduler's explicit `--include-interactions` flag. Use that flag only when the selected domains plausibly interact (shared subsystem, changed workload exposure, a real pack combination, or prior evidence). This is an opt-in to schedule the marked configuration, not a substitute for a stated hypothesis or correctness/work-equivalence checks. Standard GitHub campaign requests do not enable it implicitly.
