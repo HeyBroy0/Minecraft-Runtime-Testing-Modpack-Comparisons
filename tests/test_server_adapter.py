@@ -11,6 +11,64 @@ from adapters import server
 
 
 class ServerAdapterTests(unittest.TestCase):
+
+    def test_setup_acknowledgement_waits_for_all_delayed_success_messages(self):
+        class FakeProcess:
+            def poll(self):
+                return None
+
+        class DelayedQueue(__import__("queue").Queue):
+            def __init__(self, delayed_line):
+                super().__init__()
+                self.delayed_line = delayed_line
+                self.sent_delayed_line = False
+
+            def get(self, *args, **kwargs):
+                if self.empty() and not self.sent_delayed_line:
+                    self.sent_delayed_line = True
+                    self.put(self.delayed_line)
+                return super().get(*args, **kwargs)
+
+        lines = DelayedQueue("System chat: Changed the block at 16, 80, 0")
+        for index in range(23):
+            lines.put(f"System chat: Changed the block at {index}, 80, 0")
+        scenario = {
+            "setup_wait_seconds": 0,
+            "setup_timeout_seconds": 1,
+            "setup_output_checks": [{
+                "metric_name": "observer_blocks_placed_confirmed",
+                "pattern": r"Changed the block at",
+                "expected_count": 24,
+            }],
+        }
+
+        captured, metrics = server.collect_setup_output(lines, FakeProcess(), scenario)
+        self.assertEqual(metrics["observer_blocks_placed_confirmed"], 24)
+        self.assertEqual(metrics["setup_output_lines_captured"], 24)
+        self.assertEqual(len(captured), 24)
+        self.assertTrue(lines.sent_delayed_line)
+
+    def test_setup_acknowledgement_fails_closed_after_timeout(self):
+        class FakeProcess:
+            def poll(self):
+                return None
+
+        import queue
+        lines = queue.Queue()
+        lines.put("System chat: Changed the block at 0, 80, 0")
+        scenario = {
+            "setup_wait_seconds": 0,
+            "setup_timeout_seconds": 0.01,
+            "setup_output_checks": [{
+                "metric_name": "observer_blocks_placed_confirmed",
+                "pattern": r"Changed the block at",
+                "expected_count": 24,
+            }],
+        }
+        with self.assertRaisesRegex(TimeoutError, "expected 24, observed 1"):
+            server.collect_setup_output(lines, FakeProcess(), scenario)
+
+
     @unittest.skipUnless(Path("/proc").is_dir(), "Linux procfs is required")
     def test_process_snapshot_includes_process_tree_counters(self):
         snapshot = server.read_process_snapshot(os.getpid())
