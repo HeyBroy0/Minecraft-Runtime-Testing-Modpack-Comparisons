@@ -435,5 +435,42 @@ class ServerAdapterTests(unittest.TestCase):
                 server.safe_extract(archive, root / "extract")
 
 
+    def test_legacy_scenario_marked_blocked_fails_before_pack_download_or_launch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            matrix = {
+                "configurations": [{
+                    "id": "candidate",
+                    "server_pack": {
+                        "url": "https://example.invalid/not-downloaded.zip",
+                        "sha256": "0" * 64,
+                        "start_command": ["bash", "start.sh"]
+                    }
+                }],
+                "scenarios": [{
+                    "id": "redstone-clock",
+                    "dispatch_blocked": True,
+                    "dispatch_block_reason": "no direct activation emitter",
+                }]
+            }
+            matrix_path = root / "matrix.json"
+            matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+            environment = {
+                "MCRT_RUN_ID": "blocked-redstone",
+                "MCRT_CONFIG_ID": "candidate",
+                "MCRT_SCENARIO_ID": "redstone-clock",
+                "MCRT_OUTPUT_DIR": str(root / "results"),
+                "MCRT_MATRIX": str(matrix_path),
+            }
+            with patch.dict(os.environ, environment, clear=False):
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    with self.assertRaisesRegex(RuntimeError, "blocked from dispatch"):
+                        server.main()
+                finally:
+                    os.chdir(previous)
+            self.assertFalse((root / ".cache" / "server-packs").exists())
+
 if __name__ == "__main__":
     unittest.main()

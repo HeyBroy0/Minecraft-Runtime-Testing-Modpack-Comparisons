@@ -2,7 +2,7 @@
 
 ## Status and compatibility
 
-This document and `configs/parallel-workload-designs.json` define design-only workload specifications. They are validated as data by unit tests, but the Minecraft world fixtures, mod runtime diagnostics, and direct work counters are not implemented in the current server adapter. Passing the design-spec tests is not a gameplay integration test.
+This document and `configs/parallel-workload-designs.json` define design-only workload specifications. The server adapter now supports pinned mod overlays, startup worker-count verification, warm-up telemetry collection, cgroup preflight, per-thread CPU deltas, and strict workload-completion event validation. The exact Minecraft world fixtures and the in-server instrumentation that emits direct work counters/correctness barriers are still missing. Passing the design-spec tests is not a gameplay integration test.
 
 - **Worldthreader 3.2.0 Fabric** lists Minecraft 26.3 support. It ticks dimensions on separate threads and synchronizes dimension progression at a barrier. It may fall back to serial execution; runtime evidence of separate dimension tasks and worker overlap is required before calling an observation multithreaded. Version: [Modrinth 26.3 build](https://modrinth.com/mod/worldthreader/version/hqEvFrrM).
 - **Fabrolia** describes region/island-based parallel ticking, but the currently listed Fabric files target Minecraft 26.4/26.4.1. The repository's active build matrix is Minecraft 26.3, so Fabrolia is blocked until a compatible 26.3 build is verified or the project deliberately upgrades its entire matched matrix. Do not silently mix 26.4 and 26.3 arms. See [Fabrolia project](https://www.curseforge.com/minecraft/mc-mods/fabrolia) and [available files](https://www.curseforge.com/minecraft/mc-mods/fabrolia/files/all).
@@ -63,7 +63,7 @@ Only start this workload after a 26.3-compatible Fabric release is pinned and va
 
 Use a separate lighting benchmark, not a region-ticking benchmark. Trigger a deterministic, fixed set of light transitions across 1, 2, and 4 independent loaded light-update regions. Record all requested/completed transitions and a final light-state hash against a serial reference. Run the same generation/lighting state in every arm and keep pure lighting updates separate from concurrent chunk generation.
 
-The version candidate currently listed for 26.3 is alpha. Pin its full artifact hash and effective parallel-light configuration before execution.
+The version candidate currently listed for 26.3 is alpha. Pin its full artifact hash and effective parallel-light configuration before execution. ScalableLux must remain a distinct lighting-transition workload with its own direct light-update counter and final light-state hash; do not merge its results into Worldthreader dimension or Fabrolia region/island ticking.
 
 ## Warm-up and paired analysis
 

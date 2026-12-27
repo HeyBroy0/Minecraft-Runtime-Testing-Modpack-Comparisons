@@ -20,7 +20,11 @@ AGGREGATE_METRICS = (
 CLIENT_METRICS = (
     "join_seconds", "rtt_sample_count",
     "rtt_p50_ms", "rtt_p95_ms", "rtt_p99_ms", "rtt_max_ms",
+    "actions_expected", "actions_completed",
 )
+
+SUPPORTED_CLIENT_LEVELS = {1, 5, 10}
+DEFAULT_MINIMUM_RTT_SAMPLES_PER_CLIENT = 10
 
 
 def _finite_nonnegative(value):
@@ -40,7 +44,11 @@ def _check_percentile_order(item, names, label, errors):
         errors.append(f"{label} percentiles must be nondecreasing")
 
 
-def validate_result(data, expected_clients=None):
+def validate_result(
+    data,
+    expected_clients=None,
+    minimum_rtt_samples_per_client=DEFAULT_MINIMUM_RTT_SAMPLES_PER_CLIENT,
+):
     """Return a list of contract violations; an empty list means schema-valid."""
     errors = []
     if not isinstance(data, dict):
@@ -52,11 +60,24 @@ def validate_result(data, expected_clients=None):
     if type(expected) is not int or expected < 1:
         errors.append("expected_client_count must be a positive integer")
         expected = None
+    if expected is not None and expected not in SUPPORTED_CLIENT_LEVELS:
+        errors.append("expected_client_count must be one of the planned levels: 1, 5, or 10")
     if expected_clients is not None:
-        if type(expected_clients) is not int or expected_clients < 1:
-            errors.append("expected_clients argument must be a positive integer")
+        if type(expected_clients) is not int or expected_clients not in SUPPORTED_CLIENT_LEVELS:
+            errors.append("expected_clients argument must be one of 1, 5, or 10")
         elif expected is not None and expected != expected_clients:
             errors.append("expected_client_count does not match the orchestrator input")
+
+    minimum_samples = data.get("minimum_rtt_samples_per_client")
+    if type(minimum_rtt_samples_per_client) is not int or minimum_rtt_samples_per_client < 10:
+        errors.append("minimum_rtt_samples_per_client argument must be an integer of at least 10")
+        minimum_rtt_samples_per_client = DEFAULT_MINIMUM_RTT_SAMPLES_PER_CLIENT
+    if type(minimum_samples) is not int or minimum_samples < minimum_rtt_samples_per_client:
+        errors.append(
+            f"minimum_rtt_samples_per_client must be at least {minimum_rtt_samples_per_client}"
+        )
+    elif minimum_samples != minimum_rtt_samples_per_client:
+        errors.append("minimum_rtt_samples_per_client does not match the validator policy")
 
     successful = data.get("successful_joins")
     if type(successful) is not int or successful < 0:
@@ -103,8 +124,22 @@ def validate_result(data, expected_clients=None):
         for name in CLIENT_METRICS:
             if not _finite_nonnegative(client.get(name)):
                 errors.append(f"{label}.{name} must be finite and non-negative")
-        if type(client.get("rtt_sample_count")) is not int or client["rtt_sample_count"] < 1:
-            errors.append(f"{label}.rtt_sample_count must be a positive integer")
+        if (
+            type(client.get("rtt_sample_count")) is not int
+            or client["rtt_sample_count"] < minimum_rtt_samples_per_client
+        ):
+            errors.append(
+                f"{label}.rtt_sample_count must be an integer of at least "
+                f"{minimum_rtt_samples_per_client}"
+            )
+        if type(client.get("actions_expected")) is not int or client["actions_expected"] < 1:
+            errors.append(f"{label}.actions_expected must be a positive integer")
+        if type(client.get("actions_completed")) is not int or client["actions_completed"] < 0:
+            errors.append(f"{label}.actions_completed must be a non-negative integer")
+        elif type(client.get("actions_expected")) is int and (
+            client["actions_completed"] != client["actions_expected"]
+        ):
+            errors.append(f"{label}.actions_completed must equal actions_expected")
         _check_percentile_order(
             client,
             ("rtt_p50_ms", "rtt_p95_ms", "rtt_p99_ms", "rtt_max_ms"),
@@ -121,6 +156,31 @@ def validate_result(data, expected_clients=None):
             errors.append(f"metrics.{name} must be finite and non-negative")
     if type(metrics.get("rtt_sample_count")) is not int or metrics["rtt_sample_count"] < 1:
         errors.append("metrics.rtt_sample_count must be a positive integer")
+    elif clients and all(
+        isinstance(client, dict)
+        and type(client.get("rtt_sample_count")) is int
+        and client["rtt_sample_count"] >= 0
+        for client in clients
+    ):
+        client_sample_total = sum(client["rtt_sample_count"] for client in clients)
+        if metrics["rtt_sample_count"] != client_sample_total:
+            errors.append(
+                "metrics.rtt_sample_count must equal the sum of per-client RTT sample counts"
+            )
+    if clients and all(
+        isinstance(client, dict)
+        and type(client.get("actions_expected")) is int
+        and type(client.get("actions_completed")) is int
+        for client in clients
+    ):
+        if type(actions_expected) is int and sum(
+            client["actions_expected"] for client in clients
+        ) != actions_expected:
+            errors.append("aggregate actions_expected must equal the sum of per-client actions_expected")
+        if type(actions_completed) is int and sum(
+            client["actions_completed"] for client in clients
+        ) != actions_completed:
+            errors.append("aggregate actions_completed must equal the sum of per-client actions_completed")
     _check_percentile_order(
         metrics,
         ("rtt_p50_ms", "rtt_p95_ms", "rtt_p99_ms", "rtt_max_ms"),
@@ -150,9 +210,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("result_json")
     parser.add_argument("--expected-clients", type=int)
+    parser.add_argument(
+        "--minimum-rtt-samples-per-client",
+        type=int,
+        default=DEFAULT_MINIMUM_RTT_SAMPLES_PER_CLIENT,
+    )
     args = parser.parse_args()
     data = json.loads(Path(args.result_json).read_text(encoding="utf-8"))
-    errors = validate_result(data, args.expected_clients)
+    errors = validate_result(
+        data, args.expected_clients, args.minimum_rtt_samples_per_client
+    )
     if errors:
         raise SystemExit("\n".join(f"ERROR: {error}" for error in errors))
     print("Network client-driver result contract is valid.")

@@ -170,6 +170,18 @@ def validate(data):
     if len(scenario_ids) != len(set(scenario_ids)):
         errors.append("scenario IDs must be unique")
 
+    scenario_by_id = {
+        item.get("id"): item for item in scenarios
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    for required_blocked in ("entity-ai", "redstone-clock", "chunk-generation"):
+        if required_blocked in scenario_by_id:
+            blocked_scenario = scenario_by_id[required_blocked]
+            if blocked_scenario.get("dispatch_blocked") is not True:
+                errors.append(
+                    f"{required_blocked}: direct workload instrumentation is absent; dispatch_blocked must remain true"
+                )
+
     baseline = data.get("baseline_config")
     if baseline not in config_ids:
         errors.append("baseline_config must name one configured configuration")
@@ -200,6 +212,12 @@ def validate(data):
         if not isinstance(scenario, dict):
             continue
         scenario_id = scenario.get("id") or "<unknown>"
+        if "dispatch_blocked" in scenario and type(scenario["dispatch_blocked"]) is not bool:
+            errors.append(f"{scenario_id}: dispatch_blocked must be boolean")
+        if scenario.get("dispatch_blocked") is True:
+            reason = scenario.get("dispatch_block_reason")
+            if not isinstance(reason, str) or not reason.strip():
+                errors.append(f"{scenario_id}: blocked dispatch requires a non-empty dispatch_block_reason")
         if "runtime_requirements" in scenario:
             errors.extend(validate_runtime_requirements(scenario["runtime_requirements"], scenario_id))
         if "runtime_telemetry" in scenario:

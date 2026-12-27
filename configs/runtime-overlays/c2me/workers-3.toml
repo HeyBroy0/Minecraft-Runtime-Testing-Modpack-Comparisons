@@ -1,0 +1,3 @@
+# Pinned C2ME Fabric 26.3 overlay. The adapter merges these root-level values into config/c2me.toml.
+version = 3
+globalExecutorParallelism = 3

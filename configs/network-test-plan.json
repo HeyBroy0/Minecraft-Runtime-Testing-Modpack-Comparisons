@@ -1,8 +1,12 @@
 {
   "schema_version": 1,
-  "status": "design-only; current harness has no real Minecraft client driver",
+  "status": "design-only; RTT/action result validation strengthened, but the protocol-aware Minecraft client driver and exact-version candidate integration are still missing",
   "topology": "dedicated server and protocol-aware client driver on the same four-vCPU Actions runner; loopback-only synthetic networking",
-  "client_levels": [1, 5, 10],
+  "client_levels": [
+    1,
+    5,
+    10
+  ],
   "comparison_groups": [
     "fabric-server-baseline",
     "one-network-candidate-after-exact-version-compatibility-is-verified"
@@ -64,6 +68,9 @@
     "actions_completed"
   ],
   "validity_rules": [
+    "each client must contribute at least 10 protocol-level keepalive RTT samples",
+    "aggregate RTT sample count must exactly equal the sum of per-client sample counts",
+    "each client's completed action count must equal that client's expected action count; aggregate action counts must equal per-client sums",
     "every client reaches the Minecraft play state",
     "all clients complete the same deterministic action schedule",
     "no unexpected disconnects",
@@ -77,5 +84,6 @@
     "The client driver shares the four-vCPU runner with the server; report both CPU budgets and host pressure.",
     "Do not claim network-mod improvements until the candidate is pinned and the client driver completes real login/configuration/play sessions.",
     "Do not use a TCP-only load generator as a Minecraft client."
-  ]
+  ],
+  "minimum_rtt_samples_per_client": 10
 }

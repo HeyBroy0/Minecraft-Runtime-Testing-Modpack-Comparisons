@@ -620,6 +620,11 @@ def main():
     scenario = next((x for x in matrix["scenarios"] if x["id"] == scenario_id), None)
     if config is None or scenario is None:
         raise ValueError(f"Unknown config/scenario: {config_id}/{scenario_id}")
+    if scenario.get("dispatch_blocked") is True:
+        reason = scenario.get("dispatch_block_reason") or "required runtime instrumentation is not implemented"
+        raise RuntimeError(
+            f"Benchmark scenario {scenario_id!r} is blocked from dispatch: {reason}"
+        )
     pack = config.get("server_pack") or {}
     cache = Path(".cache/server-packs")
     pack_source, pack_kind = obtain_pack(pack, cache, matrix_path)

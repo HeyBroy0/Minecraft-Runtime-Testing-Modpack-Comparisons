@@ -54,7 +54,7 @@ Each driver invocation writes exactly one JSON object. Validate it with:
 
 `python scripts/network_driver_contract.py results/network-driver.json --expected-clients 5`
 
-The schema is versioned in `scripts/network_driver_contract.py` and covered by offline unit tests. It requires:
+The schema is versioned in `scripts/network_driver_contract.py` and covered by offline unit tests. It accepts only the planned 1-, 5-, and 10-client levels, requires at least 10 keepalive RTT samples per client, and cross-checks aggregate sample/action counts against per-client records. It requires:
 
 - Every planned client reaches Minecraft play state; no unexpected disconnects.
 - Expected and completed scripted action counts match.

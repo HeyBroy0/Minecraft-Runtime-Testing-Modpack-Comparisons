@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from scripts.validate_matrix import (
+    validate,
     validate_runtime_overlay,
     validate_runtime_requirements,
     validate_runtime_telemetry_spec,
@@ -80,6 +81,16 @@ class RuntimeConfigurationValidationTests(unittest.TestCase):
         errors = validate_runtime_telemetry_spec(spec, "chunk-generation")
         self.assertTrue(any("warmup_commands" in error for error in errors))
         self.assertTrue(any("required_hashes" in error for error in errors))
+
+    def test_server_matrix_keeps_uninstrumented_gameplay_scenarios_blocked(self):
+        matrix = json.loads(
+            (ROOT / "configs" / "server-matrix.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(validate(matrix), [])
+        redstone = next(item for item in matrix["scenarios"] if item["id"] == "redstone-clock")
+        del redstone["dispatch_blocked"]
+        errors = validate(matrix)
+        self.assertTrue(any("dispatch_blocked must remain true" in item for item in errors))
 
     def test_runtime_requirements_reject_thread_pools_without_attribution(self):
         errors = validate_runtime_requirements({
