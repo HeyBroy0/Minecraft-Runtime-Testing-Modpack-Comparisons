@@ -157,10 +157,14 @@ def validate(data):
         if not isinstance(expectations, dict):
             errors.append(f"{scenario_id}: work_metric_expectations must be an object")
         else:
+            safe_setup_checks = setup_checks if isinstance(setup_checks, list) else []
+            captured_patterns = scenario.get("metric_patterns")
+            if not isinstance(captured_patterns, dict):
+                captured_patterns = {}
             allowed_actual_metrics = {
-                check.get("metric_name") for check in setup_checks
+                check.get("metric_name") for check in safe_setup_checks
                 if isinstance(check, dict) and isinstance(check.get("metric_name"), str)
-            } | set(scenario.get("metric_patterns", {}))
+            } | set(captured_patterns)
             for metric_name, parameter_name in expectations.items():
                 if metric_name not in allowed_actual_metrics:
                     errors.append(f"{scenario_id}: work expectation metric '{metric_name}' is not captured")
