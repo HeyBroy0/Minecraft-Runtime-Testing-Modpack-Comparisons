@@ -30,6 +30,24 @@ Each selected configuration must provide a trusted complete server-pack ZIP or t
 
 For this workflow, also confirm server_root, start_command, ready_regex, console input/output behavior, and the selected scenario's command/metric regex against a real log from the exact server build. Do not fabricate hashes, infer compatibility from another Minecraft release, or treat a smoke test as a performance result.
 
+## Dispatch and collect a reliability study
+
+Install and authenticate the GitHub CLI locally (`gh auth login`), then use:
+
+```bash
+python scripts/dispatch-reliability-study.py \
+  --campaign lithium-vs-gluon \
+  --scenario tick-sprint \
+  --tick-counts 10000,25000,50000 \
+  --repetitions 12 \
+  --seed 20261228 \
+  --world-seed 20261228
+```
+
+The utility dispatches the guarded workflow, identifies the newly created run, waits for completion, and downloads artifacts to `benchmark-artifacts/reliability-study/<run-id>/`. It does not request or store a personal access token, and it never changes the repository approval variable. A parent/legal guardian must independently review the EULA and set the required standing approval variable before the workflow can proceed. If the approval gate is unset, the workflow fails closed and the logs explain why.
+
+Use `--scenario entity-ai`, `redstone-clock`, or `chunk-generation` to study another single workload. Do not mix unlike workloads in one precision estimate. For exploratory work, reduce `--repetitions` only to a value at least 3; the recommended default is 12 paired blocks.
+
 ## Prebuilt tooling decision
 
 The existing workflow reuses maintained GitHub Actions for checkout, Python, Java, and artifact upload. The repository currently keeps its own small server adapter, randomized scheduler, pack builder, and paired analyzer. External Minecraft benchmark engines are not integrated.
