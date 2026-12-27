@@ -85,6 +85,8 @@ def load_records(results_dir, metric):
             "ticks_per_cpu_second": metrics.get("synthetic_ticks_per_cpu_second"),
             "wall_seconds": metrics.get("benchmark_wall_seconds"),
             "cpu_seconds": metrics.get("benchmark_process_cpu_seconds"),
+            "runner_wall_seconds": row.get("runner_elapsed_seconds"),
+            "full_process_cpu_seconds": metrics.get("server_process_cpu_seconds"),
             "run_id": row.get("run_id"),
         })
     return records
@@ -129,6 +131,10 @@ def paired_observations(records, baseline):
                     "candidate_wall_seconds": cand["wall_seconds"],
                     "baseline_cpu_seconds": base["cpu_seconds"],
                     "candidate_cpu_seconds": cand["cpu_seconds"],
+                    "baseline_runner_wall_seconds": base["runner_wall_seconds"],
+                    "candidate_runner_wall_seconds": cand["runner_wall_seconds"],
+                    "baseline_full_process_cpu_seconds": base["full_process_cpu_seconds"],
+                    "candidate_full_process_cpu_seconds": cand["full_process_cpu_seconds"],
                 })
         grouped[tick_count] = {
             "observations": observations,
@@ -157,9 +163,34 @@ def summarize_prefix(observations, tick_count, prefix_blocks, seed, full_median)
     ]
     low, high = bootstrap_median_interval(effects, seed)
     median_effect = statistics.median(effects) if effects else None
+    pair_runner_wall_values = [
+        value
+        for row in selected
+        for value in (row["baseline_runner_wall_seconds"], row["candidate_runner_wall_seconds"])
+        if isinstance(value, (int, float)) and value > 0
+    ]
+    pair_full_cpu_values = [
+        value
+        for row in selected
+        for value in (row["baseline_full_process_cpu_seconds"], row["candidate_full_process_cpu_seconds"])
+        if isinstance(value, (int, float)) and value > 0
+    ]
+    pair_runner_wall_total = (
+        sum(pair_runner_wall_values)
+        if len(pair_runner_wall_values) == 2 * len(selected) else None
+    )
+    pair_full_cpu_total = (
+        sum(pair_full_cpu_values)
+        if len(pair_full_cpu_values) == 2 * len(selected) else None
+    )
     return {
         "tick_count": tick_count,
         "paired_blocks": len(effects),
+        "paired_worker_wall_seconds_total": pair_runner_wall_total,
+        "paired_worker_wall_minutes_total": (
+            pair_runner_wall_total / 60.0 if pair_runner_wall_total is not None else None
+        ),
+        "paired_full_process_cpu_seconds_total": pair_full_cpu_total,
         "median_candidate_change_percent": median_effect,
         "mean_candidate_change_percent": statistics.fmean(effects) if effects else None,
         "paired_effect_sample_stddev_percentage_points": (
@@ -365,7 +396,7 @@ def render_markdown(report):
         "",
         "Each row uses the same number of paired blocks; only requested sprint length changes.",
         "",
-        "| Ticks/run | Candidate | Pairs | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | CI width reduction vs 10k (%) | Baseline MSPT CV (%) | Median run wall time B/C (s) |",
+        "| Ticks/run | Candidate | Pairs | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | CI width reduction vs 10k (%) | Pair worker wall time (min) | Full-process CPU (s) |",
         "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in report["fixed_block_count_comparison_across_tick_lengths"]:
@@ -376,8 +407,8 @@ def render_markdown(report):
             f"{fmt(row['paired_effect_mad_percentage_points'])} | "
             f"{fmt(row['bootstrap_95_ci_width_percentage_points'])} | "
             f"{fmt(row.get('bootstrap_ci_width_reduction_vs_shortest_tick_percent'))} | "
-            f"{fmt(row['baseline_mspt_cv_percent'])} | "
-            f"{fmt(row.get('baseline_median_wall_seconds'))}/{fmt(row.get('candidate_median_wall_seconds'))} |"
+            f"{fmt(row.get('paired_worker_wall_minutes_total'))} | "
+            f"{fmt(row.get('paired_full_process_cpu_seconds_total'))} |"
         )
     lines += [
         "",
@@ -385,8 +416,8 @@ def render_markdown(report):
         "",
         f"Tick length is held at {report['tick_counts'][0]:,} per run. Each additional block adds one baseline/candidate pair.",
         "",
-        "| Blocks | Candidate | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | CI width reduction vs first CI (%) | Distance from final median (pp) | Ticks/CPU-s B/C | Total ticks across paired runs |",
-        "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Blocks | Candidate | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | CI width reduction vs first CI (%) | Distance from final median (pp) | Pair worker wall time (min) | Ticks/CPU-s B/C | Total ticks across paired runs |",
+        "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in report["fixed_tick_count_comparison_across_block_counts"]:
         lines.append(
@@ -397,6 +428,7 @@ def render_markdown(report):
             f"{fmt(row['bootstrap_95_ci_width_percentage_points'])} | "
             f"{fmt(row.get('bootstrap_ci_width_reduction_vs_first_ci_percent'))} | "
             f"{fmt(row['median_effect_distance_from_full_sample_percentage_points'])} | "
+            f"{fmt(row.get('paired_worker_wall_minutes_total'))} | "
             f"{fmt(row.get('baseline_median_synthetic_ticks_per_cpu_second'))}/"
             f"{fmt(row.get('candidate_median_synthetic_ticks_per_cpu_second'))} | "
             f"{row['total_synthetic_ticks_across_paired_runs']:,} |"
@@ -407,7 +439,8 @@ def render_markdown(report):
     lines.extend(f"- {item}" for item in report["limits"])
     lines += [
         "",
-        "A result is more repeatable when its paired-effect spread and interval width shrink. "
+        "Pair worker wall time is the sum of scheduler-measured run durations for the baseline and one candidate in the included blocks; it excludes the third arm and pack-build/checkout overhead. "
+        "The workflow-level timing artifact records the full worker job duration. A result is more repeatable when its paired-effect spread and interval width shrink. "
         "Do not treat the ticks inside one sprint as independent samples: the independent "
         "experimental units are the randomized blocks (fresh server processes).",
         "",
