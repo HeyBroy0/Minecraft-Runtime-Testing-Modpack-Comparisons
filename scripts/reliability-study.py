@@ -179,6 +179,26 @@ def summarize_prefix(observations, tick_count, prefix_blocks, seed, full_median)
         "candidate_median_synthetic_ticks_per_cpu_second": (
             statistics.median(candidate_ticks_per_cpu) if candidate_ticks_per_cpu else None
         ),
+        "baseline_median_wall_seconds": (
+            statistics.median(
+                row["baseline_wall_seconds"] for row in selected
+                if isinstance(row["baseline_wall_seconds"], (int, float))
+                and row["baseline_wall_seconds"] > 0
+            ) if any(
+                isinstance(row["baseline_wall_seconds"], (int, float))
+                and row["baseline_wall_seconds"] > 0 for row in selected
+            ) else None
+        ),
+        "candidate_median_wall_seconds": (
+            statistics.median(
+                row["candidate_wall_seconds"] for row in selected
+                if isinstance(row["candidate_wall_seconds"], (int, float))
+                and row["candidate_wall_seconds"] > 0
+            ) if any(
+                isinstance(row["candidate_wall_seconds"], (int, float))
+                and row["candidate_wall_seconds"] > 0 for row in selected
+            ) else None
+        ),
         "median_effect_distance_from_full_sample_percentage_points": (
             abs(median_effect - full_median)
             if median_effect is not None and full_median is not None
@@ -260,6 +280,48 @@ def analyze(records, baseline, metric="average_mspt", seed=20261226):
     for candidate, data in per_level[str(min_tick_count)].items():
         fixed_ticks.extend(data["convergence_by_block_count"])
 
+    # Express uncertainty reduction against explicit, matched study baselines.
+    for candidate in candidates:
+        tick_rows = [
+            row for row in fixed_blocks
+            if row["candidate_config"] == candidate
+        ]
+        shortest = next(
+            (row for row in tick_rows if row["tick_count"] == min_tick_count),
+            None,
+        )
+        base_width = (
+            shortest.get("bootstrap_95_ci_width_percentage_points")
+            if shortest else None
+        )
+        for row in tick_rows:
+            width = row.get("bootstrap_95_ci_width_percentage_points")
+            row["bootstrap_ci_width_reduction_vs_shortest_tick_percent"] = (
+                100.0 * (base_width - width) / base_width
+                if isinstance(base_width, (int, float)) and base_width > 0
+                and isinstance(width, (int, float)) else None
+            )
+
+        block_rows = [
+            row for row in fixed_ticks
+            if row["candidate_config"] == candidate
+        ]
+        first_ci = next(
+            (
+                row.get("bootstrap_95_ci_width_percentage_points")
+                for row in block_rows
+                if isinstance(row.get("bootstrap_95_ci_width_percentage_points"), (int, float))
+            ),
+            None,
+        )
+        for row in block_rows:
+            width = row.get("bootstrap_95_ci_width_percentage_points")
+            row["bootstrap_ci_width_reduction_vs_first_ci_percent"] = (
+                100.0 * (first_ci - width) / first_ci
+                if isinstance(first_ci, (int, float)) and first_ci > 0
+                and isinstance(width, (int, float)) else None
+            )
+
     return {
         "study_type": "tick-count-versus-randomized-block-count",
         "metric": metric,
@@ -303,8 +365,8 @@ def render_markdown(report):
         "",
         "Each row uses the same number of paired blocks; only requested sprint length changes.",
         "",
-        "| Ticks/run | Candidate | Pairs | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | Baseline MSPT CV (%) |",
-        "|---:|---|---:|---:|---:|---:|---:|---:|",
+        "| Ticks/run | Candidate | Pairs | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | CI width reduction vs 10k (%) | Baseline MSPT CV (%) | Median run wall time B/C (s) |",
+        "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in report["fixed_block_count_comparison_across_tick_lengths"]:
         lines.append(
@@ -313,7 +375,9 @@ def render_markdown(report):
             f"{fmt(row['paired_effect_sample_stddev_percentage_points'])} | "
             f"{fmt(row['paired_effect_mad_percentage_points'])} | "
             f"{fmt(row['bootstrap_95_ci_width_percentage_points'])} | "
-            f"{fmt(row['baseline_mspt_cv_percent'])} |"
+            f"{fmt(row.get('bootstrap_ci_width_reduction_vs_shortest_tick_percent'))} | "
+            f"{fmt(row['baseline_mspt_cv_percent'])} | "
+            f"{fmt(row.get('baseline_median_wall_seconds'))}/{fmt(row.get('candidate_median_wall_seconds'))} |"
         )
     lines += [
         "",
@@ -321,8 +385,8 @@ def render_markdown(report):
         "",
         f"Tick length is held at {report['tick_counts'][0]:,} per run. Each additional block adds one baseline/candidate pair.",
         "",
-        "| Blocks | Candidate | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | Distance from final median (pp) | Total ticks across paired runs |",
-        "|---:|---|---:|---:|---:|---:|---:|---:|",
+        "| Blocks | Candidate | Median change (%) | Paired SD (pp) | Paired MAD (pp) | Bootstrap 95% CI width (pp) | CI width reduction vs first CI (%) | Distance from final median (pp) | Ticks/CPU-s B/C | Total ticks across paired runs |",
+        "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in report["fixed_tick_count_comparison_across_block_counts"]:
         lines.append(
@@ -331,7 +395,10 @@ def render_markdown(report):
             f"{fmt(row['paired_effect_sample_stddev_percentage_points'])} | "
             f"{fmt(row['paired_effect_mad_percentage_points'])} | "
             f"{fmt(row['bootstrap_95_ci_width_percentage_points'])} | "
+            f"{fmt(row.get('bootstrap_ci_width_reduction_vs_first_ci_percent'))} | "
             f"{fmt(row['median_effect_distance_from_full_sample_percentage_points'])} | "
+            f"{fmt(row.get('baseline_median_synthetic_ticks_per_cpu_second'))}/"
+            f"{fmt(row.get('candidate_median_synthetic_ticks_per_cpu_second'))} | "
             f"{row['total_synthetic_ticks_across_paired_runs']:,} |"
         )
     lines += ["", "## Interpretation rules", ""]
