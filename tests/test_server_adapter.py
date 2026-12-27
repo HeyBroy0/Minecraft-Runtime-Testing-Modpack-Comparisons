@@ -71,6 +71,7 @@ class ServerAdapterTests(unittest.TestCase):
                 "import sys\n"
                 "print('READY', flush=True)\n"
                 "for line in sys.stdin:\n"
+                "    if line.strip() == 'prepare': print('Prepared one synthetic entity', flush=True)\n"
                 "    if line.strip() == 'bench': print('Sprint completed with 400 ticks per second, or 2.50 ms per tick', flush=True)\n"
                 "    if line.strip() == 'stop': break\n",
                 encoding="utf-8"
