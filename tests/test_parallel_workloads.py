@@ -47,7 +47,7 @@ class ParallelWorkloadDesignTests(unittest.TestCase):
     def test_scoped_lighting_workload_is_not_a_general_tick_factor(self):
         lighting = next(item for item in SPEC["workloads"] if item["mod"] == "ScalableLux")
         self.assertEqual(lighting["factor"], "simultaneous_light_update_regions")
-        self.assertIn("final_light_state_hash", lighting["required_correctness_checks"])
+        self.assertIn("final_light_state_hash_matches_reference", lighting["required_correctness_checks"])
 
 
 if __name__ == "__main__":
