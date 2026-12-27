@@ -58,7 +58,7 @@ The redstone row is omitted from interpretation because the circuit was not buil
 | Redstone clock | n/a (invalid setup) | n/a (invalid setup) |
 | Chunk generation | -24.36%, -26.55%, -20.51% | -11.85%, -17.87%, -11.71% |
 
-**Interpretation:** Lithium was faster than its baseline by the paired median on all four workloads, although its tick-sprint result varied by block. Gluon beat baseline on tick-sprint, redstone, and chunk generation, but was slower on the entity-AI workload by the paired median. Directly against Lithium, Gluon was faster on tick-sprint and redstone, but slower on entity AI and chunk generation. This is workload-specific: there is no single winner across every test.
+**Interpretation:** Considering only the three workloads with confirmed setup (tick-sprint, entity AI, and chunk generation), Lithium had lower derived MSPT than its baseline by the paired median on all three, although tick-sprint varied by block. Gluon beat baseline on tick-sprint and chunk generation, but was slower on the entity-AI workload by the paired median. Directly against Lithium, Gluon was faster on tick-sprint, but slower on entity AI and chunk generation. The redstone figures are excluded because the observer circuit was not built. This remains preliminary, workload-specific evidence.
 
 Entity AI is especially noisy: Gluon’s paired changes against baseline ranged from 30.15% faster to 70.06% slower. Three blocks are insufficient to settle that result.
 
@@ -84,7 +84,7 @@ The suite arm contains the eight pinned primary server-side replacements (Lithiu
 | Redstone clock | n/a (invalid setup) | n/a (invalid setup) |
 | Chunk generation | -19.86%, -15.75%, -28.97% | -13.22%, -9.89%, -19.22% |
 
-**Interpretation:** The server optimization suite had lower derived MSPT than its baseline and Gluon on all four workloads by the median of paired blocks. The direct gap was smallest on redstone (0.18%, effectively a tie at this sample size), and larger on tick-sprint (31.73% higher MSPT for Gluon than for the suite). The suite was also ahead on entity AI and chunk generation. However, one block per workload can still move these medians substantially; keep this as an initial result rather than a final ranking.
+**Interpretation:** Considering only the three workloads with confirmed setup (tick-sprint, entity AI, and chunk generation), the server optimization suite had lower derived MSPT than its baseline and Gluon by the median of paired blocks. The direct gap was largest on tick-sprint (31.73% higher derived MSPT for Gluon than for the suite); the suite was also ahead on entity AI and chunk generation. The redstone comparison is excluded because none of the observer blocks was placed. Three blocks per workload are preliminary; keep this as an initial result rather than a final ranking.
 
 The suite campaign’s tick-sprint baseline was notably unstable: block 1 had 16,813 TPS, compared with 29,109 and about 31,160 TPS in the later blocks. That helps explain the large block-to-block spread in baseline-relative comparisons.
 
