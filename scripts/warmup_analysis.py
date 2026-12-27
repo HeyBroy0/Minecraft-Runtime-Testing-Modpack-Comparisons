@@ -22,6 +22,8 @@ def analyze_warmup_run(warmup):
     """Validate one warm-up payload and derive convergence/work metrics."""
     if not isinstance(warmup, dict):
         return {"status": "not_instrumented", "errors": ["warmup object is missing"]}
+    if warmup.get("schema_version") != 1:
+        return {"status": "invalid_telemetry", "errors": ["warmup.schema_version must equal 1"]}
     windows = warmup.get("windows")
     if not isinstance(windows, list) or not windows:
         return {"status": "invalid_telemetry", "errors": ["warmup.windows must be a non-empty array"]}
