@@ -38,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mcrt-reliability-study-\${{ github.ref }}
+  group: mcrt-reliability-study-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -46,12 +46,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      MCRT_SOURCE_MATRIX: \${{ inputs.matrix }}
-      MCRT_SCENARIO: \${{ inputs.scenario }}
-      MCRT_TICK_COUNTS: \${{ inputs.tick_counts }}
-      MCRT_REPETITIONS: \${{ inputs.repetitions }}
-      MCRT_SEED: \${{ inputs.seed }}
-      MCRT_ENABLE_JFR: \${{ inputs.enable_jfr }}
+      MCRT_SOURCE_MATRIX: ${{ inputs.matrix }}
+      MCRT_SCENARIO: ${{ inputs.scenario }}
+      MCRT_TICK_COUNTS: ${{ inputs.tick_counts }}
+      MCRT_REPETITIONS: ${{ inputs.repetitions }}
+      MCRT_SEED: ${{ inputs.seed }}
+      MCRT_ENABLE_JFR: ${{ inputs.enable_jfr }}
       MCRT_JFR_SETTINGS: profile
     steps:
       - name: Check out benchmark harness
@@ -93,7 +93,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: \${{ steps.java.outputs.version }}
+          java-version: ${{ steps.java.outputs.version }}
 
       - name: Expand scenario across sprint lengths and create randomized schedule
         run: |
@@ -141,7 +141,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mcrt-reliability-\${{ inputs.scenario }}-\${{ github.run_id }}
+          name: mcrt-reliability-${{ inputs.scenario }}-${{ github.run_id }}
           path: |
             results/
             schedule.json
