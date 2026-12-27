@@ -575,13 +575,13 @@ def main():
                 )
         metrics["work_checks_passed"] = len(work_checks)
         metrics["work_checks_total"] = len(work_checks)
-        metrics["work_checks"] = work_checks
         metrics["jfr_recording_enabled"] = int(jfr_enabled)
         result = {
             "run_id": run_id,
             "config_id": config_id,
             "scenario_id": scenario_id,
             "metrics": metrics,
+            "work_checks": work_checks,
             "workload_parameters": scenario.get("parameters", {}),
             "benchmark_commands": benchmark_commands,
             "elapsed_seconds": round(time.monotonic() - started, 6),
