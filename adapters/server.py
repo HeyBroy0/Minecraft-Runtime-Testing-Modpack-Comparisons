@@ -209,6 +209,11 @@ class ProcessSampler:
             self._thread.join(timeout=2)
         self._record()
 
+    def add_snapshot(self, snapshot):
+        if snapshot is not None:
+            with self._lock:
+                self.samples.append(snapshot)
+
     def peak_between(self, field, start_time, end_time):
         with self._lock:
             values = [
@@ -239,6 +244,31 @@ def add_process_interval_metrics(metrics, prefix, start_snapshot, end_snapshot):
         if isinstance(before, (int, float)) and isinstance(after, (int, float)):
             metrics[f"{prefix}_{output_name}"] = max(0, after - before)
 
+
+
+def count_persisted_region_chunks(root):
+    """Count occupied chunk slots in Anvil region-file location tables."""
+    root = Path(root)
+    region_files = list(root.rglob("*.mca")) if root.exists() else []
+    if not region_files:
+        return None
+    total = 0
+    readable = 0
+    for region_path in region_files:
+        try:
+            with region_path.open("rb") as source:
+                header = source.read(4096)
+            if len(header) != 4096:
+                continue
+            readable += 1
+            total += sum(
+                1
+                for offset in range(0, 4096, 4)
+                if int.from_bytes(header[offset:offset + 3], "big") > 0
+            )
+        except OSError:
+            continue
+    return total if readable else None
 
 
 def main():
@@ -304,6 +334,9 @@ def main():
     benchmark_start_snapshot = None
     benchmark_end_snapshot = None
     benchmark_started_monotonic = None
+    setup_end_snapshot = None
+    region_chunks_before_benchmark = None
+    region_chunks_after_shutdown = None
     try:
         wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
         startup_seconds = time.monotonic() - started
@@ -315,6 +348,7 @@ def main():
         setup_wait = float(scenario.get("setup_wait_seconds", 5))
         if setup_wait:
             time.sleep(setup_wait)
+        setup_end_snapshot = read_process_snapshot(process.pid)
         workload_setup_seconds = time.monotonic() - setup_started
 
         benchmark_commands = scenario.get("benchmark_commands")
@@ -328,6 +362,7 @@ def main():
         ):
             raise ValueError("Scenario requires a non-empty benchmark_command or benchmark_commands array.")
 
+        region_chunks_before_benchmark = count_persisted_region_chunks(server_root)
         benchmark_start_snapshot = read_process_snapshot(process.pid)
         benchmark_started_monotonic = time.monotonic()
         benchmark_started = benchmark_started_monotonic
@@ -379,6 +414,9 @@ def main():
         benchmark_wall_seconds = max(0.0, benchmark_finished_monotonic - benchmark_started_monotonic)
         metrics["server_startup_seconds"] = startup_seconds
         metrics["workload_setup_seconds"] = workload_setup_seconds
+        add_process_interval_metrics(
+            metrics, "setup_process", setup_start_snapshot, setup_end_snapshot
+        )
         metrics["benchmark_measurement_seconds"] = benchmark_wall_seconds
         metrics["benchmark_wall_seconds"] = benchmark_wall_seconds
         metrics["benchmark_commands_count"] = len(benchmark_commands)
@@ -443,6 +481,12 @@ def main():
                     process.kill()
         reader.join(timeout=3)
         sampler.stop()
+        if region_chunks_before_benchmark is not None:
+            region_chunks_after_shutdown = count_persisted_region_chunks(server_root)
+        if benchmark_start_snapshot is not None:
+            sampler.add_snapshot(benchmark_start_snapshot)
+        if benchmark_end_snapshot is not None:
+            sampler.add_snapshot(benchmark_end_snapshot)
         for stream in (process.stdin, process.stdout):
             if stream is not None:
                 stream.close()
@@ -460,6 +504,29 @@ def main():
             result["metrics"]["server_process_peak_rss_bytes"] = int(
                 child_usage_after.ru_maxrss * rss_multiplier
             )
+            if (
+                region_chunks_before_benchmark is not None
+                and region_chunks_after_shutdown is not None
+            ):
+                persisted_delta = max(
+                    0, region_chunks_after_shutdown - region_chunks_before_benchmark
+                )
+                result["metrics"]["persisted_region_chunks_before_benchmark"] = (
+                    region_chunks_before_benchmark
+                )
+                result["metrics"]["persisted_region_chunks_after_shutdown"] = (
+                    region_chunks_after_shutdown
+                )
+                result["metrics"]["newly_persisted_region_chunks"] = persisted_delta
+                if result["metrics"].get("benchmark_wall_seconds", 0) > 0:
+                    result["metrics"]["newly_persisted_chunks_per_wall_second"] = (
+                        persisted_delta / result["metrics"]["benchmark_wall_seconds"]
+                    )
+                benchmark_cpu = result["metrics"].get("benchmark_process_cpu_seconds")
+                if isinstance(benchmark_cpu, (int, float)) and benchmark_cpu > 0:
+                    result["metrics"]["newly_persisted_chunks_per_cpu_second"] = (
+                        persisted_delta / benchmark_cpu
+                    )
             if benchmark_started_monotonic is not None and benchmark_end_snapshot is not None:
                 peak_rss = sampler.peak_between(
                     "rss_bytes", benchmark_started_monotonic,
