@@ -79,6 +79,38 @@ class MatrixValidationTests(unittest.TestCase):
         self.assertTrue(any("sha256" in error for error in errors))
         self.assertTrue(any("capture group" in error for error in errors))
 
+    def test_validates_workload_setup_acknowledgements_and_expectations(self):
+        matrix = sample_matrix()
+        scenario = matrix["scenarios"][0]
+        scenario["parameters"] = {"entity_count": 2}
+        scenario["setup_output_checks"] = [{
+            "metric_name": "entities_confirmed",
+            "pattern": "Spawned entity",
+            "expected_count": 2,
+        }]
+        scenario["work_metric_expectations"] = {
+            "entities_confirmed": "entity_count"
+        }
+        self.assertEqual(validate(matrix), [])
+
+    def test_rejects_malformed_workload_expectations(self):
+        matrix = sample_matrix()
+        scenario = matrix["scenarios"][0]
+        scenario["parameters"] = {"entity_count": 2}
+        scenario["setup_output_checks"] = [{
+            "metric_name": "entities_confirmed",
+            "pattern": "(",
+            "expected_count": -1,
+        }]
+        scenario["work_metric_expectations"] = {
+            "missing_metric": "not_a_parameter"
+        }
+        errors = validate(matrix)
+        self.assertTrue(any("invalid setup check regex" in error for error in errors))
+        self.assertTrue(any("expected_count must be a non-negative integer" in error for error in errors))
+        self.assertTrue(any("is not captured" in error for error in errors))
+        self.assertTrue(any("must reference a declared parameter" in error for error in errors))
+
     def test_rejects_scenario_without_baseline_and_candidate(self):
         matrix = sample_matrix()
         matrix["configurations"][1]["domains"] = ["other-domain"]
