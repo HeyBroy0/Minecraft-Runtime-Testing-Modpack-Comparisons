@@ -1,0 +1,150 @@
+name: Tick-count vs block-count reliability study
+
+on:
+  workflow_dispatch:
+    inputs:
+      matrix:
+        description: Path to the validated server benchmark matrix
+        required: true
+        default: configs/server-matrix.json
+        type: string
+      scenario:
+        description: Workload scenario to scale across tick-count levels
+        required: true
+        default: tick-sprint
+        type: string
+      tick_counts:
+        description: Comma-separated synthetic tick counts (at least two)
+        required: true
+        default: "10000,25000,50000"
+        type: string
+      repetitions:
+        description: Randomized paired blocks at each tick-count level
+        required: true
+        default: 12
+        type: number
+      seed:
+        description: Reproducible randomization seed
+        required: true
+        default: 20261226
+        type: number
+      enable_jfr:
+        description: Capture detailed Java Flight Recorder profiles (diagnostic; adds overhead)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcrt-reliability-study-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  reliability-study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      MCRT_SOURCE_MATRIX: \${{ inputs.matrix }}
+      MCRT_SCENARIO: \${{ inputs.scenario }}
+      MCRT_TICK_COUNTS: \${{ inputs.tick_counts }}
+      MCRT_REPETITIONS: \${{ inputs.repetitions }}
+      MCRT_SEED: \${{ inputs.seed }}
+      MCRT_ENABLE_JFR: \${{ inputs.enable_jfr }}
+      MCRT_JFR_SETTINGS: profile
+    steps:
+      - name: Check out benchmark harness
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate source matrix and harness
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          root = Path.cwd().resolve()
+          resolved = Path(os.environ["MCRT_SOURCE_MATRIX"]).resolve()
+          try:
+              relative = resolved.relative_to(root)
+          except ValueError:
+              raise SystemExit("Matrix must be inside the checked-out repository.")
+          if not relative.parts or relative.parts[0] != "configs" or resolved.suffix != ".json":
+              raise SystemExit("Matrix must be a JSON file under configs/.")
+          if not resolved.is_file():
+              raise SystemExit(f"Matrix does not exist: {relative}")
+          PY
+          python scripts/validate_matrix.py "$MCRT_SOURCE_MATRIX"
+          python -m compileall -q scripts adapters
+          python -m unittest discover -s tests -v
+
+      - name: Read Java version from source matrix
+        id: java
+        run: |
+          version="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_SOURCE_MATRIX"], encoding="utf-8"))["java_version"])')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: \${{ steps.java.outputs.version }}
+
+      - name: Expand scenario across sprint lengths and create randomized schedule
+        run: |
+          python scripts/create-reliability-study.py \
+            --matrix "$MCRT_SOURCE_MATRIX" \
+            --scenario "$MCRT_SCENARIO" \
+            --tick-counts "$MCRT_TICK_COUNTS" \
+            --repetitions "$MCRT_REPETITIONS" \
+            --seed "$MCRT_SEED" \
+            --output-matrix configs/reliability-study-matrix.json \
+            --output-schedule schedule.json
+          python scripts/validate_matrix.py configs/reliability-study-matrix.json
+
+      - name: Run randomized blocks sequentially on one worker
+        env:
+          MCRT_MATRIX: configs/reliability-study-matrix.json
+        run: |
+          python scripts/run-schedule.py \
+            --schedule schedule.json \
+            --adapter "python adapters/server.py" \
+            --output-dir results/raw
+
+      - name: Analyze run measurements and repeatability
+        if: always()
+        env:
+          MCRT_MATRIX: configs/reliability-study-matrix.json
+        run: |
+          if compgen -G "results/raw/r*.json" > /dev/null; then
+            BASELINE="$(python -c 'import json, os; print(json.load(open(os.environ["MCRT_MATRIX"], encoding="utf-8"))["baseline_config"])')"
+            python scripts/analyze.py \
+              --results results/raw \
+              --baseline "$BASELINE" \
+              --output results/analysis.json
+            python scripts/reliability-study.py \
+              --results results/raw \
+              --baseline "$BASELINE" \
+              --seed "$MCRT_SEED" \
+              --json-output results/reliability-analysis.json \
+              --markdown-output results/reliability-analysis.md
+          else
+            echo "No raw run results were available for analysis."
+          fi
+
+      - name: Upload raw telemetry, JFR profiles, schedule and analysis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcrt-reliability-\${{ inputs.scenario }}-\${{ github.run_id }}
+          path: |
+            results/
+            schedule.json
+            configs/reliability-study-matrix.json
+          if-no-files-found: warn
+          retention-days: 90
