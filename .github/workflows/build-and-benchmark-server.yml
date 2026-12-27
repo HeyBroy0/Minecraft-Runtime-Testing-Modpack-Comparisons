@@ -151,6 +151,14 @@ jobs:
         if: always() && hashFiles('results/analysis.json') != ''
         run: python scripts/report.py --analysis results/analysis.json --output results/analysis.md
 
+      - name: Audit work equivalence across runs
+        if: always() && hashFiles('results/raw/r*.json') != ''
+        run: |
+          python scripts/work-equivalence.py \
+            --results results/raw \
+            --output-json results/work-equivalence.json \
+            --output-markdown results/work-equivalence.md
+
       - name: Upload measurements, timing and non-distributable build metadata only
         if: always()
         uses: actions/upload-artifact@v4
