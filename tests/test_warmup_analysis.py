@@ -1,6 +1,8 @@
 import unittest
 
 from scripts.warmup_analysis import analyze_warmup_run, derive_warmup_metrics, summarize_warmup
+from scripts.analyze import analyze
+from scripts.report import append_diagnostics
 
 
 def stable_warmup():
@@ -57,6 +59,47 @@ class WarmupAnalysisTests(unittest.TestCase):
         self.assertEqual(metrics["warmup_completed_work_first_60_seconds"], 600.0)
         self.assertEqual(metrics["steady_state_completed_work_per_second"], 11.0)
         self.assertEqual(metrics["post_warmup_completed_work_per_second"], 12.0)
+
+
+    def test_warmup_metrics_participate_in_paired_analysis_and_report(self):
+        rows = []
+        for block in range(1, 4):
+            for position, config in enumerate(("base", "candidate"), start=1):
+                warmup = stable_warmup()
+                multiplier = 1.0 if config == "base" else 1.2
+                for window in warmup["windows"]:
+                    window["completed_work"] *= multiplier
+                    window["throughput_per_second"] *= multiplier
+                warmup["post_warmup_metrics"] = {
+                    "completed_work_per_second": 10.0 * multiplier
+                }
+                rows.append({
+                    "run_id": f"{block}-{config}",
+                    "scenario_id": "chunk-warmup",
+                    "config_id": config,
+                    "block": block,
+                    "position_in_block": position,
+                    "valid": True,
+                    "metrics": {"average_mspt": 20.0 if config == "base" else 18.0},
+                    "warmup": warmup,
+                })
+
+        report = analyze(rows, "base")
+        paired = report["paired_differences"]["candidate"]
+        self.assertEqual(paired["warmup_completed_work_first_60_seconds"]["paired_blocks"], 3)
+        self.assertAlmostEqual(
+            paired["warmup_completed_work_first_60_seconds"]["median_candidate_minus_baseline"],
+            120.0,
+        )
+        summary = report["diagnostics"]["workloads"]["chunk-warmup"]["warmup"]
+        self.assertEqual(summary["by_configuration"]["base"]["stabilized_runs"], 3)
+        self.assertEqual(summary["by_configuration"]["candidate"]["stabilized_runs"], 3)
+        lines = []
+        append_diagnostics(lines, report["diagnostics"])
+        rendered = "\\n".join(lines)
+        self.assertIn("Warm-up convergence and readiness", rendered)
+        self.assertIn("base", rendered)
+        self.assertIn("candidate", rendered)
 
     def test_summary_keeps_configurations_separate(self):
         rows = [
