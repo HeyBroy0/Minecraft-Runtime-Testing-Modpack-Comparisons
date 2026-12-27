@@ -397,9 +397,43 @@ def main():
         for command in scenario.get("setup_commands", []):
             process.stdin.write(command + "\n")
             process.stdin.flush()
-        setup_wait = float(scenario.get("setup_wait_seconds", 5))
-        if setup_wait:
-            time.sleep(setup_wait)
+        setup_wait = max(0.0, float(scenario.get("setup_wait_seconds", 5)))
+        setup_output_lines = []
+        setup_deadline = time.monotonic() + setup_wait
+        while True:
+            remaining = setup_deadline - time.monotonic()
+            try:
+                if remaining > 0:
+                    setup_line = lines.get(timeout=min(0.1, remaining))
+                else:
+                    setup_line = lines.get_nowait()
+            except queue.Empty:
+                if remaining <= 0:
+                    break
+                continue
+            setup_output_lines.append(setup_line)
+
+        setup_metrics = {"setup_output_lines_captured": len(setup_output_lines)}
+        for check in scenario.get("setup_output_checks", []):
+            metric_name = check["metric_name"]
+            pattern = re.compile(check["pattern"], re.IGNORECASE)
+            observed = sum(1 for setup_line in setup_output_lines if pattern.search(setup_line))
+            expected = int(check["expected_count"])
+            setup_metrics[metric_name] = observed
+            if observed != expected:
+                raise RuntimeError(
+                    f"Workload setup check {metric_name} expected {expected}, observed {observed}."
+                )
+
+        for forbidden in scenario.get("setup_forbidden_patterns", []):
+            pattern = re.compile(forbidden, re.IGNORECASE)
+            matches = [line for line in setup_output_lines if pattern.search(line)]
+            if matches:
+                raise RuntimeError(
+                    f"Workload setup produced forbidden output matching {forbidden!r}: "
+                    f"{matches[0].strip()}"
+                )
+
         setup_end_snapshot = read_process_snapshot(process.pid)
         workload_setup_seconds = time.monotonic() - setup_started
 
@@ -425,7 +459,7 @@ def main():
         patterns = scenario.get("metric_patterns", {})
         if not patterns:
             raise ValueError("Scenario requires metric_patterns with at least one metric.")
-        metrics = {}
+        metrics = dict(setup_metrics)
         pending = dict(patterns)
         compiled = {name: re.compile(pattern, re.IGNORECASE) for name, pattern in pending.items()}
         deadline = time.monotonic() + int(scenario.get("measurement_timeout_seconds", 1800))
@@ -477,9 +511,13 @@ def main():
         synthetic_ticks = parameters.get("synthetic_ticks")
         if isinstance(synthetic_ticks, (int, float)) and not isinstance(synthetic_ticks, bool) and synthetic_ticks > 0:
             synthetic_ticks = int(synthetic_ticks)
+            if "ticks_per_second" not in metrics:
+                raise RuntimeError("Synthetic sprint completion was not confirmed by the expected TPS output.")
             metrics["synthetic_ticks_requested"] = synthetic_ticks
-            # A valid record means the configured sprint completion metrics arrived.
+            # Minecraft emits the sprint-completion record only after the requested sprint returns.
+            # This is command-level completion evidence, not an independent per-tick counter.
             metrics["synthetic_ticks_completed"] = synthetic_ticks
+            metrics["sprint_completion_observed"] = 1
             if benchmark_wall_seconds > 0:
                 metrics["synthetic_ticks_per_wall_second"] = synthetic_ticks / benchmark_wall_seconds
             add_process_interval_metrics(
@@ -503,6 +541,33 @@ def main():
                 )
             if parameters.get("chunks_requested"):
                 metrics["chunks_requested"] = int(parameters["chunks_requested"])
+
+        work_checks = []
+        for metric_name, parameter_name in scenario.get("work_metric_expectations", {}).items():
+            expected = parameters.get(parameter_name)
+            actual = metrics.get(metric_name)
+            passed = (
+                isinstance(expected, (int, float))
+                and not isinstance(expected, bool)
+                and isinstance(actual, (int, float))
+                and not isinstance(actual, bool)
+                and int(actual) == int(expected)
+            )
+            work_checks.append({
+                "metric": metric_name,
+                "parameter": parameter_name,
+                "expected": expected,
+                "actual": actual,
+                "passed": passed,
+            })
+            if not passed:
+                raise RuntimeError(
+                    f"Work-equivalence check {metric_name} expected {expected!r} "
+                    f"from parameter {parameter_name}, observed {actual!r}."
+                )
+        metrics["work_checks_passed"] = len(work_checks)
+        metrics["work_checks_total"] = len(work_checks)
+        metrics["work_checks"] = work_checks
         metrics["jfr_recording_enabled"] = int(jfr_enabled)
         result = {
             "run_id": run_id,
