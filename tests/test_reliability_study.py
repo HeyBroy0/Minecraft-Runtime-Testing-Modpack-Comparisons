@@ -66,11 +66,13 @@ class ReliabilityStudyTests(unittest.TestCase):
                         "tick_count": ticks, "block": block, "config_id": "baseline",
                         "value": baseline, "ticks_per_cpu_second": 1000.0,
                         "wall_seconds": ticks / 5000, "cpu_seconds": ticks / 1000,
+                        "runner_wall_seconds": 12.0, "full_process_cpu_seconds": 8.0,
                     },
                     {
                         "tick_count": ticks, "block": block, "config_id": "candidate",
                         "value": candidate, "ticks_per_cpu_second": 1100.0,
                         "wall_seconds": ticks / 5500, "cpu_seconds": ticks / 1100,
+                        "runner_wall_seconds": 14.0, "full_process_cpu_seconds": 9.0,
                     },
                 ])
         report = reliability.analyze(rows, "baseline", seed=7)
@@ -85,6 +87,18 @@ class ReliabilityStudyTests(unittest.TestCase):
             report["fixed_block_count_comparison_across_tick_lengths"][0][
                 "bootstrap_95_ci_width_percentage_points"
             ]
+        )
+        self.assertEqual(
+            report["fixed_block_count_comparison_across_tick_lengths"][0][
+                "paired_worker_wall_seconds_total"
+            ],
+            78.0,
+        )
+        self.assertEqual(
+            report["fixed_block_count_comparison_across_tick_lengths"][0][
+                "paired_full_process_cpu_seconds_total"
+            ],
+            51.0,
         )
         self.assertLessEqual(
             report["fixed_tick_count_comparison_across_block_counts"][-1][
