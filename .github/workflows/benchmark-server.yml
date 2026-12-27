@@ -48,6 +48,9 @@ jobs:
       MCRT_ENABLE_JFR: ${{ inputs.enable_jfr }}
       MCRT_JFR_SETTINGS: profile
     steps:
+      - name: Start workflow runtime clock
+        run: echo "MCRT_WORKFLOW_STARTED_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Require standing guardian authorization for Minecraft and Microsoft terms
         env:
           APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
@@ -112,10 +115,13 @@ jobs:
         env:
           MCRT_MATRIX: ${{ inputs.matrix }}
         run: |
+          STOP_STARTING_EPOCH=$((MCRT_WORKFLOW_STARTED_EPOCH + 17400))
           python scripts/run-schedule.py \
             --schedule schedule.json \
             --adapter "python adapters/server.py" \
-            --output-dir results/raw
+            --output-dir results/raw \
+            --timeout 2400 \
+            --stop-starting-at-epoch "$STOP_STARTING_EPOCH"
 
       - name: Analyze successful and failed observations
         if: always()
