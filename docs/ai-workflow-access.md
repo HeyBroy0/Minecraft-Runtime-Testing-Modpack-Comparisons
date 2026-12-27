@@ -38,7 +38,7 @@ Example contents for `benchmarks/ai-dispatch-request.json`:
 }
 ```
 
-Allowed campaigns are `lithium-vs-gluon` and `suite-vs-gluon`. Workloads must be `all` or a comma-separated list of `tick-sprint`, `entity-ai`, `redstone-clock`, and `chunk-generation`. Repetitions are bounded to 3–12; seeds must be non-negative 32-bit integers and world seeds must be signed 64-bit integers.
+Allowed campaigns are `lithium-vs-gluon`, `suite-vs-gluon`, and `mod-variability-sweep`. The mod-variability sweep uses a common Fabric API baseline plus separate candidate packs for Lithium, ServerCore, Alternate Current, Fast Noise (+ ZConfig), FerriteCore, ModernFix-mVUS, Krypton, Clumps, the combined server suite, and Gluon. For reliability studies, the scenario must be one of `tick-sprint`, `entity-ai`, `redstone-clock`, or `chunk-generation`. Repetitions are bounded to 3–12; seeds must be non-negative 32-bit integers and world seeds must be signed 64-bit integers.
 
 ## Reliability-study request
 
