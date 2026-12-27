@@ -8,6 +8,10 @@
 
 ## Executive status
 
+**Active expanded reliability sweep:** the 11-configuration individual-mod campaign has been dispatched for all four workloads, with 10k/25k/50k tick levels and 12 randomized blocks. Each workload has 396 planned observations (1,584 total). All four runs passed the live guardian gate and dispatch validation and are currently in sequential measurement: [tick-sprint #52062417376](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062417376), [entity-AI #52062419764](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062419764), [redstone #52062422427](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062422427), [chunk-generation #52062424986](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062424986). Results are not yet available.
+
+## Executive status
+
 The repository has progressed from a schedule/adapter scaffold to a working GitHub-hosted Fabric 26.3 dedicated-server benchmark pipeline. It builds matched server packs from pinned configuration, creates isolated observations in seeded randomized blocks, runs every arm sequentially on one worker, collects structured process telemetry, and produces workload-separated paired analysis.
 
 **Campaign execution evidence:** four three-arm campaigns completed, with 90 observations carrying the legacy adapter-valid flag: two tick-sprint campaigns (9 observations each) and two four-workload campaigns (36 observations each). A post-hoc log audit found all historical redstone placements failed because their positions were not loaded; those 18 redstone rows did not perform the intended workload and are not valid redstone evidence. The legacy villager runs did summon 36 villagers each, but their spread selector returned no entities (the summons were already at fixed grid positions). The updated harness validates setup counts before marking new observations valid. Campaigns ran on different hosted CPU models, so compare each candidate only against its own campaign baseline.
