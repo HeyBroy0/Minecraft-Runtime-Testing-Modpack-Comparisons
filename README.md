@@ -221,3 +221,7 @@ Regexes must be checked against the actual server log for the exact Minecraft ve
 For each run the adapter verifies the downloaded archive against its SHA-256, extracts a fresh copy so world mutations do not carry into the next repetition, starts one server process, waits for readiness, executes setup and benchmark commands, and saves the server log plus a JSON result.
 
 The workflow stores raw observations, server logs, host fingerprint, schedule, and analysis as a 90-day Actions artifact. Configure a matrix file in the repository and select it in the manual workflow. Do not put credentials in matrix files or archive URLs; use public release assets or a separately designed authenticated download mechanism.
+
+## AI-accessible workflow dispatch
+
+The multi-workload and reliability-study workflows support a repository-commit request path for AI integrations that can create branches and files but do not expose GitHub's `workflow_dispatch` API. Read [AI-accessible GitHub Actions workflows](docs/ai-workflow-access.md) before creating a dispatch request. A fresh `ai-dispatch/**` branch plus the single validated request file starts a real benchmark workflow; it is not a dry run. Both routes retain the standing guardian-approval gate.
