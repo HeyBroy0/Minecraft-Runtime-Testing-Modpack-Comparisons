@@ -28,7 +28,7 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric **dedicate
 - **Code, implementation method, tools, metrics, source paths, data/artifact locations:** [agent reference](docs/agent-implementation-reference.md)
 - **Randomization and statistics:** [benchmark protocol](docs/benchmark-protocol.md)
 - **Workload setup, telemetry, and profiling:** [multi-workload protocol](docs/multi-workload-benchmarks.md)
-- **CPU/thread scaling and parallel-mod designs:** [multithreaded protocol](docs/multithreaded-benchmarks.md) · [dimension/region workload designs](docs/parallel-workload-designs.md) · [CPU scaling campaign plan](../configs/cpu-scaling-campaign-plan.json)
+- **CPU/thread scaling and parallel-mod designs:** [multithreaded protocol](docs/multithreaded-benchmarks.md) · [dimension/region workload designs](docs/parallel-workload-designs.md) · [CPU scaling campaign plan](configs/cpu-scaling-campaign-plan.json)
 - **Warm-up kinetics and post-warm-up analysis:** [warm-up protocol](docs/warmup-measurement-protocol.md)
 - **Execution limits and partial-run recovery:** [Actions runtime](docs/github-actions-runtime.md)
 - **Campaign dispatch:** [AI integration](docs/ai-workflow-access.md) · [local CLI/manual](docs/github-only-readiness.md)
