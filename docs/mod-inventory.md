@@ -2,7 +2,7 @@
 
 Load this document only when evaluating mod candidates, composing a server pack, or updating the test matrix. The inventory is a research record, not proof that every item is installed, server-side, or compatible with Minecraft 26.3.
 
-> **User blocklist:** Krypton is blocked and must not be scheduled or reintroduced unless explicitly re-enabled by the user. PR #9 proposes removing it from the active suite and retaining its exact pin as excluded metadata. That PR is not merged on `main` at the last check; the current suite config still contains the old pin, so do not dispatch that profile until it is reconciled.
+> **User blocklist:** Krypton is excluded from every active build profile. Its exact historical identity is retained under `excluded_candidates` in the build configs. Do not schedule or reintroduce it unless explicitly re-enabled by the user.
 
 ## Supplied/current or planned pack inventory
 
@@ -19,7 +19,7 @@ Before building a dedicated-server archive, classify every item as client-side, 
 | Chunky | Separate pregeneration/preparation time from runtime generation and steady-state play. |
 | Gluon | Identify which subsystems it replaces and which standalone 26.3 equivalents exist. |
 | Immersive Optimization; Scalable; Sepals | Establish the exact project, mechanism, workload, loader/version, and changed behavior. |
-| Krypton (blocked); PulseNet | Krypton remains blocked; PulseNet requires packet throughput, latency, bandwidth, CPU, and tick measurements with real connected clients. |
+| PulseNet | Requires packet throughput, latency, bandwidth, CPU, and tick measurements with real connected clients. |
 | Performance Core | Separate chunk-loading effects from hoppers and steady-state gameplay. |
 | SeamlessChunks | Identify chunk delivery/worker scheduling effects and possible overlap with other chunk mods. |
 | ServerCore | Determine whether it lowers cost for equivalent work or changes update frequency/fidelity. |
@@ -51,3 +51,20 @@ For every candidate, record:
 - A correctness check and a performance metric tied to equivalent completed work.
 
 Start with baseline versus one candidate in the workload it claims to improve. Add combinations only when single-mod evidence or a plausible interaction justifies them; do not build a full Cartesian product.
+
+## User-confirmed exclusions (retained, not candidates)
+
+| Mod | Retained identity | Status | Rule |
+|---|---|---|---|
+| Krypton | Modrinth project `fQEb0iXm`, version `UugdIYJw` (`0.3.2`) | **Blocked by user report** | User reports compatibility problems in the target modpack. Do not install, schedule, or rediscover it. Retain the record so it is not accidentally reintroduced. Re-enable only on explicit user instruction. |
+
+Historical benchmark artifacts that used Krypton remain unchanged; this exclusion governs future configurations only.
+
+## Parallel-workload test order
+
+1. C2ME: cold chunk generation, persistence/save flush, and warm reload as separate measured phases.
+2. Async: entity AI and asynchronous random ticks as distinct scenarios.
+3. Worldthreader: dimension-parallel mixed workloads across one, two, and three dimensions, with cross-dimension correctness checks.
+4. Fabrolia: multiple separated islands within one dimension, then a separate cross-dimension coupling test.
+5. ScalableLux: lighting-update stress and chunk-generation interaction.
+6. Threadcore remains watchlist-only until exact target loader/version support and compatibility are proven. Do not combine overlapping parallel-tick mods before standalone correctness/performance is established.

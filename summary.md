@@ -32,9 +32,9 @@ Important measurement limitations remain:
 
 ## Pending proposal and user constraint
 
-A [review proposal](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9) remains unmerged. It adds block-aware drift/resource/work-equivalence diagnostics, separate candidate-specific parallel-workload designs, CPU-allocation preflight work, and a persistent excluded-candidate entry. Its implementation must not be described as present on `main` until merged and verified.
+A [single consolidated review proposal](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9) remains unmerged. It adds block-aware drift/resource/work-equivalence diagnostics and expanded parallel-workload designs. Its implementation must not be described as present on `main` until merged and verified.
 
-**Krypton is user-blocked.** The current main-branch server-suite config still includes its historical entry. Do not dispatch that profile or reintroduce Krypton; the review proposal is intended to preserve the exclusion in config. See [mod inventory](docs/mod-inventory.md) and [design decisions](docs/design-decisions.md).
+**Krypton is user-blocked and is excluded from active suite and mod-variability build profiles on `main`.** The exact project/version identity remains in each config's `excluded_candidates` metadata; historical campaign artifacts are unchanged. Do not reintroduce it without explicit user authorization. See [mod inventory](docs/mod-inventory.md) and [design decisions](docs/design-decisions.md).
 
 ## Remaining work
 

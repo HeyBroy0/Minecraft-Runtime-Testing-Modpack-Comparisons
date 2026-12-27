@@ -12,7 +12,7 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric **dedicate
 
 **Current limitations:** direct counters/completion barriers for AI/pathfinding, redstone updates, and timed chunk completion are incomplete. Per-thread CPU attribution and enforced CPU-allocation preflight are not yet complete. Real-client networking, client rendering, integrated-server testing, and local hardware testing are separate future test classes.
 
-**Pending changes:** an unmerged review proposal adds automated diagnostics, expanded parallel-mod test designs, and a durable Krypton exclusion. No multithreaded mod-scaling campaign has run. **Krypton is user-blocked; never schedule or reintroduce it.** The current main-branch suite definition still contains its historical entry, so do not dispatch that profile until the configuration is reconciled. See [project status](summary.md) and [design history](docs/design-decisions.md).
+**Pending changes:** one unmerged review proposal adds automated diagnostics and expanded parallel-mod test designs; it is not yet merged. No multithreaded mod-scaling campaign has run. **Krypton is user-blocked and excluded from active build profiles; its identity remains in `excluded_candidates`.** Historical campaigns are unchanged. See [project status](summary.md) and [design history](docs/design-decisions.md).
 
 ## Design principles
 
