@@ -157,9 +157,16 @@
       "parameters": {
         "observer_clock_pairs": 12,
         "observer_count": 24,
-        "synthetic_ticks": 10000
+        "synthetic_ticks": 10000,
+        "forceload_chunks": 25
       },
       "setup_output_checks": [
+        {
+          "metric_name": "chunks_force_loaded",
+          "pattern": "Marked 25 chunks in minecraft:overworld",
+          "expected_count": 1,
+          "metric_value": 25
+        },
         {
           "metric_name": "observer_blocks_placed_confirmed",
           "pattern": "(?:Block placed|Changed the block at)",
@@ -170,8 +177,10 @@
         "That position is not loaded"
       ],
       "work_metric_expectations": {
+        "chunks_force_loaded": "forceload_chunks",
         "observer_blocks_placed_confirmed": "observer_count"
-      }
+      },
+      "setup_timeout_seconds": 60
     },
     {
       "id": "chunk-generation",
