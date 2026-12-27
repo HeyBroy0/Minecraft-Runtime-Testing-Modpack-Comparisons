@@ -21,6 +21,7 @@ def stable_warmup():
         "stability_tolerance_fraction": 0.05,
         "windows": windows,
         "steady_state_metrics": {"completed_work_per_second": 11.0, "server_mspt_p95": 18.0},
+        "post_warmup_metrics": {"completed_work_per_second": 12.0},
     }
 
 
@@ -50,6 +51,7 @@ class WarmupAnalysisTests(unittest.TestCase):
         self.assertEqual(metrics["warmup_time_to_steady_state_seconds"], 90.0)
         self.assertEqual(metrics["warmup_completed_work_first_60_seconds"], 600.0)
         self.assertEqual(metrics["steady_state_completed_work_per_second"], 11.0)
+        self.assertEqual(metrics["post_warmup_completed_work_per_second"], 12.0)
 
     def test_summary_keeps_configurations_separate(self):
         rows = [
