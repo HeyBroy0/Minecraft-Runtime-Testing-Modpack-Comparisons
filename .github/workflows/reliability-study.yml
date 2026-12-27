@@ -18,6 +18,7 @@ on:
         options:
           - lithium-vs-gluon
           - suite-vs-gluon
+          - mod-variability-sweep
       scenario:
         description: Workload scenario whose sprint length will vary
         required: true
@@ -69,8 +70,8 @@ jobs:
       MCRT_WORLD_SEED: ${{ inputs.world_seed }}
       MCRT_ENABLE_JFR: ${{ inputs.enable_jfr }}
       MCRT_JFR_SETTINGS: profile
-      MCRT_BUILD_CONFIG: ${{ inputs.campaign == 'suite-vs-gluon' && 'configs/server-build-suite.json' || 'configs/server-build-gluon.json' }}
-      MCRT_TEMPLATE_MATRIX: ${{ inputs.campaign == 'suite-vs-gluon' && 'configs/server-matrix-suite.json' || 'configs/server-matrix.json' }}
+      MCRT_BUILD_CONFIG: ${{ inputs.campaign == 'mod-variability-sweep' && 'configs/server-build-mod-variability.json' || inputs.campaign == 'suite-vs-gluon' && 'configs/server-build-suite.json' || 'configs/server-build-gluon.json' }}
+      MCRT_TEMPLATE_MATRIX: ${{ (inputs.campaign == 'suite-vs-gluon' || inputs.campaign == 'mod-variability-sweep') && 'configs/server-matrix-suite.json' || 'configs/server-matrix.json' }}
       MCRT_MATRIX: build/server-packs/server-matrix.json
       MCRT_STUDY_MATRIX: build/server-packs/reliability-study-matrix.json
     steps:
