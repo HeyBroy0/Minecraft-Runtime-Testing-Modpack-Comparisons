@@ -64,6 +64,8 @@ The dedicated-server benchmark and reliability-study workflows can opt into JFR 
 
 ## Tick-count versus block-count reliability experiment
 
+Use `python scripts/dispatch-benchmark.py --workloads redstone-clock --repetitions 6` to rerun a corrected individual workload. Use `python scripts/dispatch-reliability-study.py` to dispatch and collect the sprint-length/block-count experiment. Both tools require a locally authenticated GitHub CLI session and preserve the standing parent/legal-guardian approval gate.
+
 Use the manual workflow .github/workflows/reliability-study.yml to vary sprint length and independent repetitions in one randomized factorial schedule. It builds either the baseline/Lithium/Gluon campaign or the baseline/server-suite/Gluon campaign from the same pinned Fabric packs used by the existing build workflow. The workflow retains the standing parent/legal-guardian EULA approval gate. The default design creates three tick-length levels (10,000, 25,000, and 50,000 synthetic ticks) and 12 randomized blocks. Every block contains every selected tick-length scenario and all three configurations; run order is randomized within each workload and block. The default therefore creates 3 configurations × 3 tick levels × 12 blocks = 108 isolated server-process runs.
 
 This design permits two comparisons without changing both factors at once:
