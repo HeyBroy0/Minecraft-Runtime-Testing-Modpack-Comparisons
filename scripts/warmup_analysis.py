@@ -158,7 +158,7 @@ def derive_warmup_metrics(warmup):
         metrics["warmup_stable_throughput_per_second"] = stable["throughput_per_second"]
     elif parsed.get("status") == "not_stabilized":
         metrics["warmup_stabilized"] = 0.0
-    if isinstance(warmup, dict):
+    if isinstance(warmup, dict) and parsed.get("status") in {"stabilized", "not_stabilized"}:
         post_warmup = warmup.get("post_warmup_metrics")
         if isinstance(post_warmup, dict):
             for name, value in post_warmup.items():
