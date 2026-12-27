@@ -1,6 +1,11 @@
+import importlib.util
 import unittest
+from pathlib import Path
 
-from scripts import dispatch_reliability_study as dispatcher
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "dispatch-reliability-study.py"
+SPEC = importlib.util.spec_from_file_location("dispatch_reliability_study", SCRIPT)
+dispatcher = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(dispatcher)
 
 
 class ReliabilityDispatcherTests(unittest.TestCase):
