@@ -103,8 +103,8 @@ def validate_result(data, expected_clients=None):
         for name in CLIENT_METRICS:
             if not _finite_nonnegative(client.get(name)):
                 errors.append(f"{label}.{name} must be finite and non-negative")
-        if _finite_nonnegative(client.get("rtt_sample_count")) and client["rtt_sample_count"] < 1:
-            errors.append(f"{label}.rtt_sample_count must be positive")
+        if type(client.get("rtt_sample_count")) is not int or client["rtt_sample_count"] < 1:
+            errors.append(f"{label}.rtt_sample_count must be a positive integer")
         _check_percentile_order(
             client,
             ("rtt_p50_ms", "rtt_p95_ms", "rtt_p99_ms", "rtt_max_ms"),
@@ -119,8 +119,8 @@ def validate_result(data, expected_clients=None):
     for name in AGGREGATE_METRICS:
         if not _finite_nonnegative(metrics.get(name)):
             errors.append(f"metrics.{name} must be finite and non-negative")
-    if _finite_nonnegative(metrics.get("rtt_sample_count")) and metrics["rtt_sample_count"] < 1:
-        errors.append("metrics.rtt_sample_count must be positive")
+    if type(metrics.get("rtt_sample_count")) is not int or metrics["rtt_sample_count"] < 1:
+        errors.append("metrics.rtt_sample_count must be a positive integer")
     _check_percentile_order(
         metrics,
         ("rtt_p50_ms", "rtt_p95_ms", "rtt_p99_ms", "rtt_max_ms"),
