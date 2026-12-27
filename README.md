@@ -13,7 +13,7 @@ A reproducible laboratory for comparing Minecraft Fabric dedicated-server config
 
 The current benchmark target is Minecraft 26.3 / Fabric Loader 0.20.1 / Java 25 on ephemeral GitHub Actions runners. The harness builds matched server packs, runs four selectable dedicated-server workloads, starts a fresh server process for each observation, randomizes configurations within paired blocks, validates setup work, captures process telemetry, and produces paired analysis.
 
-Historical four-workload runs completed, but their redstone setup was invalid because the observer positions were not loaded. Corrected setup validation is implemented; see the [results](results/README.md) and [status](summary.md). A reliability-study workflow is currently running; its outcome is not yet available.
+Historical four-workload runs completed, but their redstone setup was invalid because the observer positions were not loaded. Corrected setup validation is implemented; see the [results](results/README.md) and [status](summary.md). The reliability study has completed 108/108 runs with no failures; see the [report](results/reliability-study-2026-12-27.md).
 
 ## Workflows
 
