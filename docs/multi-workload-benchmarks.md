@@ -48,11 +48,11 @@ A valid run records the synthetic tick count requested by the scenario and, when
 
 The adapter takes process-counter snapshots around the benchmark command interval and samples process memory/thread count approximately every 200 ms. Available fields include:
 
-- CPU seconds, peak RSS, start/end RSS, and peak thread count during the measured interval.
+- Aggregate CPU seconds, peak RSS, start/end RSS, and peak thread count for the server process tree (the launch script and its live descendants) during the measured interval.
 - Minor/major page-fault deltas, voluntary/non-voluntary context-switch deltas, and process read/write byte deltas.
 - The existing full-process CPU time and peak RSS, which include startup and shutdown and should not be confused with benchmark-interval costs.
 
-Known workload volume is also exposed separately from measured work: entity scenarios report nominal entity-ticks (villager count × requested synthetic ticks); redstone scenarios report nominal observer-block-ticks (observer count × requested synthetic ticks); chunk generation reports the requested chunk count, not a claim that all requested chunks were newly generated. These are workload-exposure measures, not direct instrumentation counts of AI decisions, redstone updates, or newly generated chunks. The benchmark's exact common work unit remains the requested/completed synthetic ticks.
+Known workload volume is also exposed separately from measured work: entity scenarios report nominal entity-ticks (villager count × requested synthetic ticks); redstone scenarios report nominal observer-block-ticks (observer count × requested synthetic ticks); chunk generation reports requested chunks separately from the persisted terrain-chunk delta. The latter counts newly occupied chunk slots in Anvil region-file location tables after a clean shutdown, compared with the pre-benchmark snapshot. It is a count of newly persisted terrain chunks across dimensions, not a live in-memory chunk counter or proof of how many generation tasks completed during the timed interval. These workload-exposure measures are not direct counts of AI decisions or redstone updates. The benchmark's exact common work unit remains the requested/completed synthetic ticks.
 
 Process counters are available on Linux /proc; missing counters are omitted rather than fabricated. RSS and thread peaks are sampled, so brief spikes between samples can be missed.
 
@@ -62,7 +62,7 @@ The dedicated-server benchmark and reliability-study workflows can opt into JFR 
 
 ## Tick-count versus block-count reliability experiment
 
-Use the manual workflow .github/workflows/reliability-study.yml to vary sprint length and independent repetitions in one randomized factorial schedule. The default design creates three tick-length levels (10,000, 25,000, and 50,000 synthetic ticks) and 12 randomized blocks. Every block contains every selected tick-length scenario and every eligible configuration; run order is randomized within each workload and block. With two configurations, the default creates 72 server processes.
+Use the manual workflow .github/workflows/reliability-study.yml to vary sprint length and independent repetitions in one randomized factorial schedule. It builds either the baseline/Lithium/Gluon campaign or the baseline/server-suite/Gluon campaign from the same pinned Fabric packs used by the existing build workflow. The workflow retains the standing parent/legal-guardian EULA approval gate. The default design creates three tick-length levels (10,000, 25,000, and 50,000 synthetic ticks) and 12 randomized blocks. Every block contains every selected tick-length scenario and all three configurations; run order is randomized within each workload and block. The default therefore creates 3 configurations × 3 tick levels × 12 blocks = 108 isolated server-process runs.
 
 This design permits two comparisons without changing both factors at once:
 
