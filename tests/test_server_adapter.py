@@ -11,6 +11,114 @@ from adapters import server
 
 
 class ServerAdapterTests(unittest.TestCase):
+
+    def test_parse_linux_cpu_set_ranges(self):
+        self.assertEqual(server.parse_cpu_set("0-3,6,8-9"), 7)
+        self.assertEqual(server.parse_cpu_set("2"), 1)
+        self.assertEqual(server.parse_cpu_set(""), 0)
+
+    def test_parse_cgroup_cpu_quota(self):
+        self.assertEqual(server.parse_cpu_quota("200000 100000"), 2.0)
+        self.assertIsNone(server.parse_cpu_quota("max 100000"))
+        with self.assertRaises(ValueError):
+            server.parse_cpu_quota("100000")
+
+    def test_add_cgroup_interval_metrics_reports_throttling_deltas(self):
+        start = {
+            "cpu_quota_cores": 4.0,
+            "cpuset_cpu_count": 4,
+            "cpu_usage_usec": 1_000_000,
+            "cpu_nr_periods": 100,
+            "cpu_nr_throttled": 4,
+            "cpu_throttled_usec": 200_000,
+            "cpu_pressure_some_total_usec": 50_000,
+            "memory_max_bytes": 8_000_000,
+            "memory_current_bytes": 3_000_000,
+            "memory_event_oom": 0,
+            "memory_event_oom_kill": 0,
+        }
+        end = {
+            "cpu_quota_cores": 4.0,
+            "cpuset_cpu_count": 4,
+            "cpu_usage_usec": 3_500_000,
+            "cpu_nr_periods": 160,
+            "cpu_nr_throttled": 19,
+            "cpu_throttled_usec": 1_100_000,
+            "cpu_pressure_some_total_usec": 450_000,
+            "memory_max_bytes": 8_000_000,
+            "memory_current_bytes": 3_500_000,
+            "memory_event_oom": 0,
+            "memory_event_oom_kill": 0,
+        }
+        metrics = {}
+        server.add_cgroup_interval_metrics(metrics, start, end)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_quota_cores"], 4.0)
+        self.assertEqual(metrics["benchmark_cgroup_cpuset_cpu_count"], 4)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_usage_seconds"], 2.5)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_throttled_seconds"], 0.9)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_throttled_periods"], 15)
+        self.assertEqual(metrics["benchmark_cgroup_cpu_pressure_some_seconds"], 0.4)
+        self.assertEqual(metrics["benchmark_cgroup_memory_current_delta_bytes"], 500_000)
+
+
+
+    def test_setup_acknowledgement_waits_for_all_delayed_success_messages(self):
+        class FakeProcess:
+            def poll(self):
+                return None
+
+        class DelayedQueue(__import__("queue").Queue):
+            def __init__(self, delayed_line):
+                super().__init__()
+                self.delayed_line = delayed_line
+                self.sent_delayed_line = False
+
+            def get(self, *args, **kwargs):
+                if self.empty() and not self.sent_delayed_line:
+                    self.sent_delayed_line = True
+                    self.put(self.delayed_line)
+                return super().get(*args, **kwargs)
+
+        lines = DelayedQueue("System chat: Changed the block at 16, 80, 0")
+        for index in range(23):
+            lines.put(f"System chat: Changed the block at {index}, 80, 0")
+        scenario = {
+            "setup_wait_seconds": 0,
+            "setup_timeout_seconds": 1,
+            "setup_output_checks": [{
+                "metric_name": "observer_blocks_placed_confirmed",
+                "pattern": r"Changed the block at",
+                "expected_count": 24,
+            }],
+        }
+
+        captured, metrics = server.collect_setup_output(lines, FakeProcess(), scenario)
+        self.assertEqual(metrics["observer_blocks_placed_confirmed"], 24)
+        self.assertEqual(metrics["setup_output_lines_captured"], 24)
+        self.assertEqual(len(captured), 24)
+        self.assertTrue(lines.sent_delayed_line)
+
+    def test_setup_acknowledgement_fails_closed_after_timeout(self):
+        class FakeProcess:
+            def poll(self):
+                return None
+
+        import queue
+        lines = queue.Queue()
+        lines.put("System chat: Changed the block at 0, 80, 0")
+        scenario = {
+            "setup_wait_seconds": 0,
+            "setup_timeout_seconds": 0.01,
+            "setup_output_checks": [{
+                "metric_name": "observer_blocks_placed_confirmed",
+                "pattern": r"Changed the block at",
+                "expected_count": 24,
+            }],
+        }
+        with self.assertRaisesRegex(TimeoutError, "expected 24, observed 1"):
+            server.collect_setup_output(lines, FakeProcess(), scenario)
+
+
     @unittest.skipUnless(Path("/proc").is_dir(), "Linux procfs is required")
     def test_process_snapshot_includes_process_tree_counters(self):
         snapshot = server.read_process_snapshot(os.getpid())

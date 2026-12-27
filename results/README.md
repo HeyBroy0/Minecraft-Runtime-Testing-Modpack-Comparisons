@@ -1,45 +1,45 @@
 # Benchmark results
 
-This folder stores curated, versioned campaign reports. Detailed instructions and protocols remain in [docs/](../docs/README.md); raw observations and logs remain in GitHub Actions artifacts rather than being committed here.
+This folder stores curated, versioned reports. Detailed methods live in docs/; raw observations and logs remain in GitHub Actions artifacts.
 
-## Completed multi-workload screen
+## Latest analyses
 
-The first two completed workloads in the 11-configuration sweep each passed all 396 work-equivalence checks. See the [quantitative comparison](mod-variability-screen-2026-12-27.md). Redstone's first campaign failed before measurement due to an outdated success-message matcher; see the [diagnosis](redstone-setup-failure-2026-12-27.md).
+- [Runner drift, workload equivalence, and thread-scaling analysis](runner-drift-and-workload-analysis-2026-12-27.md) — completed 396-run tick-sprint, entity-AI, and chunk-generation artifacts; corrected redstone failure diagnosis; common-mode block trend; runner CPU utilization and thread-scaling design.
+- [Mod variability screen](mod-variability-screen-2026-12-27.md) — 396/396 tick-sprint and 396/396 entity-AI observations passed.
+- [Redstone setup failure diagnosis](redstone-setup-failure-2026-12-27.md) — first 396-run attempt failed due to the obsolete success-message matcher; the subsequent retry exposed a separate fixed-window queue race.
 
-## Active campaigns
+## Completed 11-configuration reliability workloads
 
-| Workload / comparison | Actions run | Planned runs | Last checked state |
-|---|---|---:|---|
-| Chunk-generation mod reliability sweep | [52062424986](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062424986) | 396 | In progress |
-| Corrected redstone mod reliability sweep | [52078729955](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078729955) | 396 | In progress |
-| Lithium vs Gluon, all workloads | [52078735696](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078735696) | 36 | In progress |
-| Server suite vs Gluon, all workloads | [52078739089](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078739089) | 36 | In progress |
+| Workload | Actions run | Runs | Work-equivalence |
+|---|---|---:|---:|
+| Tick-sprint | [#52062417376](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062417376) | 396/396 | 396/396 |
+| Entity-AI | [#52062419764](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062419764) | 396/396 | 396/396 |
+| Chunk-generation | [#52062424986](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062424986) | 396/396 | 396/396 |
+| Redstone retry | [#52078729955](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078729955) | 395/396 | 395 passed; 1 setup acknowledgement timeout |
 
-## Reports
+## Other four-workload comparisons
+
+| Comparison | Actions run | Status | Interpretation |
+|---|---|---|---|
+| Lithium vs Gluon | [#52078735696](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078735696) | Failed | 27/36 valid; all nine redstone setup observations hit the old fixed-window acknowledgement race. |
+| Server suite vs Gluon | [#52078739089](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52078739089) | Succeeded | 36/36 observations valid, including redstone. |
+
+## Earlier reports
 
 | Report | Coverage | Integrity note |
 |---|---|---|
-| [2026-12-26 tick-sprint campaigns](benchmark-results-2026-12-26.md) | Two three-arm campaigns; 9 server processes each | Preliminary, 3 blocks; compare only within each campaign. |
-| [2026-12-26 four-workload campaigns](benchmark-results-2026-12-26-multi-workload.md) | Two three-arm campaigns; 36 server processes each; tick-sprint, entity AI, redstone, chunk generation | Historical redstone setup failed; redstone rows are invalid and excluded from interpretation. |
-| [2026-12-27 reliability study](reliability-study-2026-12-27.md) | 3 sprint lengths × 12 paired blocks × 3 configurations; 108 runs | 108/108 succeeded; work-equivalence audit passed 108/108. |
-| [2026-12-27 mod variability screen](mod-variability-screen-2026-12-27.md) | Tick-sprint and entity-AI; 11 configs × 3 tick lengths × 12 blocks each | 792/792 succeeded; 792/792 work-equivalence checks passed. |
-| [2026-12-27 redstone setup diagnosis](redstone-setup-failure-2026-12-27.md) | Diagnosis of first corrected-sweep attempt | Parser expected obsolete Minecraft placement message; no valid redstone performance data. |
+| [2026-12-26 tick-sprint campaigns](benchmark-results-2026-12-26.md) | Two three-arm campaigns; 9 processes each | Preliminary, 3 blocks. |
+| [2026-12-26 four-workload campaigns](benchmark-results-2026-12-26-multi-workload.md) | Two three-arm campaigns; 36 processes each | Historical redstone rows are invalid and excluded. |
+| [2026-12-27 reliability study](reliability-study-2026-12-27.md) | 3 tick lengths × 12 paired blocks × 3 configurations; 108 runs | 108/108 succeeded; work-equivalence passed 108/108. |
 
-The reliability study's [Actions artifact](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471/artifacts/17956586017) contains all raw observations and logs plus machine-readable reliability/work-equivalence analyses.
+## Artifact policy
 
-## Source artifacts
-
-- [Baseline vs Lithium vs Gluon — tick-sprint](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017690611)
-- [Baseline vs server suite vs Gluon — tick-sprint](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017694546)
-- [Baseline vs Lithium vs Gluon — four workloads](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895)
-- [Baseline vs server suite vs Gluon — four workloads](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575)
-
-The reports link directly to available Actions artifacts. Workflow artifacts retain raw JSON, logs, schedules, host fingerprints, analysis, and build metadata for the configured retention period. Server packs and generated worlds are not uploaded.
+Actions artifacts retain raw JSON, server logs, schedules, host fingerprints, analysis, work-equivalence reports, timing, and build metadata for 90 days. Server packs and generated worlds are not uploaded.
 
 ## Interpretation rules
 
-- Three blocks are preliminary evidence, not a final ranking.
-- Compare configurations only within the same campaign and host; the campaigns used different CPU models.
-- Historical redstone measurements do not represent a completed redstone workload.
-- Keep workload-level paired changes, invalid counts, raw observations, and limitations visible in every future report.
-- Add future reports here using a date/campaign-specific filename. Do not put result reports under docs/.
+- Compare configurations within the same campaign and host.
+- Treat paired blocks, not individual ticks or JFR samples, as independent repetitions.
+- Keep workload-specific work-equivalence visible.
+- A force-load acknowledgement and persisted-region-slot count are proxies, not direct chunk-completion counters.
+- More blocks can reveal real time drift; do not suppress late observations to narrow confidence intervals.

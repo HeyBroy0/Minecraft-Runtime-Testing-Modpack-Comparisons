@@ -8,6 +8,7 @@ Documentation is task-scoped. Start with [Information.md](../Information.md); op
 |---|---|
 | Implementation map, source paths, artifacts/data locations, metric semantics, tools | [Agent implementation reference](agent-implementation-reference.md) |
 | Randomization, pairing, validity, statistics, worker controls | [Benchmark protocol](benchmark-protocol.md) |
+| Runner drift, cgroup telemetry, main-thread pressure, C2ME scaling | [Multithreaded benchmarks](multithreaded-benchmarks.md) |
 | Public Actions quotas, per-job limits, cutoff and artifact recovery | [GitHub Actions runtime](github-actions-runtime.md) |
 | Workload IDs, telemetry, JFR, reliability experiment | [Multi-workload protocol](multi-workload-benchmarks.md) |
 | Dispatch from an AI GitHub integration | [AI workflow access](ai-workflow-access.md) |

@@ -135,6 +135,94 @@ def output_reader(stream, lines, log_path):
 
 
 
+def collect_setup_output(lines, process, scenario):
+    """Collect setup output until every required acknowledgement arrives or times out.
+
+    setup_wait_seconds is a minimum settling interval, not the acknowledgement
+    deadline. This avoids rejecting valid commands whose server responses arrive
+    near the old fixed-window boundary.
+    """
+    minimum_wait = max(0.0, float(scenario.get("setup_wait_seconds", 5)))
+    timeout_seconds = max(
+        minimum_wait,
+        float(scenario.get("setup_timeout_seconds", max(30.0, minimum_wait))),
+    )
+    if timeout_seconds <= 0:
+        raise ValueError("setup_timeout_seconds must be positive.")
+
+    checks = scenario.get("setup_output_checks", [])
+    compiled_checks = [
+        (
+            check["metric_name"],
+            re.compile(check["pattern"], re.IGNORECASE),
+            int(check["expected_count"]),
+            check.get("metric_value"),
+        )
+        for check in checks
+    ]
+    counts = {name: 0 for name, _, _, _ in compiled_checks}
+    forbidden = [
+        (pattern, re.compile(pattern, re.IGNORECASE))
+        for pattern in scenario.get("setup_forbidden_patterns", [])
+    ]
+    captured = []
+    started = time.monotonic()
+    minimum_deadline = started + minimum_wait
+    deadline = started + timeout_seconds
+
+    def capture(line):
+        captured.append(line)
+        for name, pattern, _, _ in compiled_checks:
+            if pattern.search(line):
+                counts[name] += 1
+        for label, pattern in forbidden:
+            if pattern.search(line):
+                raise RuntimeError(
+                    f"Workload setup produced forbidden output matching {label!r}: "
+                    f"{line.strip()}"
+                )
+
+    while True:
+        now = time.monotonic()
+        complete = all(counts[name] == expected for name, _, expected, _ in compiled_checks)
+        exceeded = any(counts[name] > expected for name, _, expected, _ in compiled_checks)
+        if now >= minimum_deadline and (complete or exceeded):
+            break
+        remaining = deadline - now
+        if remaining <= 0:
+            break
+        try:
+            capture(lines.get(timeout=min(0.1, remaining)))
+        except queue.Empty:
+            continue
+
+    # Drain every line already delivered by the output-reader thread before
+    # validating exact counts, so buffered acknowledgements cannot be missed.
+    while True:
+        try:
+            capture(lines.get_nowait())
+        except queue.Empty:
+            break
+
+    elapsed = max(0.0, time.monotonic() - started)
+    errors = []
+    for name, _, expected, _ in compiled_checks:
+        observed = counts[name]
+        if observed != expected:
+            errors.append(f"{name} expected {expected}, observed {observed}")
+    if errors:
+        raise TimeoutError(
+            "Setup acknowledgement deadline reached after "
+            f"{elapsed:.2f}s: " + "; ".join(errors)
+        )
+
+    metrics = {"setup_output_lines_captured": len(captured)}
+    for name, _, _, metric_value in compiled_checks:
+        metrics[name] = counts[name] if metric_value is None else metric_value
+    metrics["setup_output_wait_seconds"] = elapsed
+    return captured, metrics
+
+
 def _read_one_process_snapshot(pid, captured_at):
     proc = Path("/proc") / str(pid)
     try:
@@ -293,6 +381,186 @@ def add_process_interval_metrics(metrics, prefix, start_snapshot, end_snapshot):
 
 
 
+def parse_cpu_set(value):
+    """Count CPUs in a Linux cpuset string such as '0-3,6,8-9'."""
+    cpus = set()
+    for part in str(value).strip().split(","):
+        if not part:
+            continue
+        if "-" in part:
+            start, end = part.split("-", 1)
+            low, high = int(start), int(end)
+            if low < 0 or high < low:
+                raise ValueError(f"Invalid CPU range: {part!r}")
+            cpus.update(range(low, high + 1))
+        else:
+            cpu = int(part)
+            if cpu < 0:
+                raise ValueError(f"Invalid CPU id: {part!r}")
+            cpus.add(cpu)
+    return len(cpus)
+
+
+def parse_cpu_quota(value):
+    """Return cgroup v2 CPU quota in cores, or None for an unlimited quota."""
+    fields = str(value).strip().split()
+    if len(fields) != 2:
+        raise ValueError(f"Invalid cpu.max value: {value!r}")
+    if fields[0] == "max":
+        return None
+    quota, period = int(fields[0]), int(fields[1])
+    if quota <= 0 or period <= 0:
+        raise ValueError(f"Invalid cpu.max quota/period: {value!r}")
+    return quota / period
+
+
+def read_cgroup_snapshot(pid):
+    """Read cgroup-v2 CPU, throttling, pressure, and memory counters for a PID."""
+    if not sys.platform.startswith("linux"):
+        return None
+    cgroup_file = Path("/proc") / str(pid) / "cgroup"
+    try:
+        rows = cgroup_file.read_text(encoding="utf-8").splitlines()
+        unified = next(
+            (row.split(":", 2)[2] for row in rows
+             if row.startswith("0::") and len(row.split(":", 2)) == 3),
+            None,
+        )
+    except OSError:
+        return None
+    if unified is None:
+        return None
+
+    root = Path("/sys/fs/cgroup")
+    relative = unified.lstrip("/")
+    candidate = root / relative
+    candidates = [candidate]
+    parent = candidate
+    while parent != root and root in parent.parents:
+        parent = parent.parent
+        candidates.append(parent)
+    candidates.append(root)
+    cgroup_dir = next(
+        (item for item in candidates if (item / "cpu.stat").is_file()),
+        None,
+    )
+    if cgroup_dir is None:
+        return None
+
+    snapshot = {"cgroup_path_depth": len(Path(relative).parts)}
+    try:
+        fields = {}
+        for line in (cgroup_dir / "cpu.stat").read_text(encoding="ascii").splitlines():
+            key, _, value = line.partition(" ")
+            if key and value:
+                fields[key] = int(value.strip())
+        for key in (
+            "usage_usec", "user_usec", "system_usec",
+            "nr_periods", "nr_throttled", "throttled_usec",
+        ):
+            if key in fields:
+                snapshot[f"cpu_{key}"] = fields[key]
+    except (OSError, ValueError):
+        pass
+
+    try:
+        snapshot["cpu_quota_cores"] = parse_cpu_quota(
+            (cgroup_dir / "cpu.max").read_text(encoding="ascii")
+        )
+    except (OSError, ValueError):
+        pass
+    try:
+        cpus = (cgroup_dir / "cpuset.cpus.effective").read_text(encoding="ascii").strip()
+        if cpus:
+            snapshot["cpuset_cpu_count"] = parse_cpu_set(cpus)
+    except (OSError, ValueError):
+        pass
+
+    try:
+        memory_current = (cgroup_dir / "memory.current").read_text(encoding="ascii").strip()
+        snapshot["memory_current_bytes"] = int(memory_current)
+    except (OSError, ValueError):
+        pass
+    try:
+        memory_max = (cgroup_dir / "memory.max").read_text(encoding="ascii").strip()
+        if memory_max != "max":
+            snapshot["memory_max_bytes"] = int(memory_max)
+    except (OSError, ValueError):
+        pass
+
+    try:
+        for line in (cgroup_dir / "memory.events").read_text(encoding="ascii").splitlines():
+            key, _, value = line.partition(" ")
+            if key in {"high", "max", "oom", "oom_kill"}:
+                snapshot[f"memory_event_{key}"] = int(value.strip())
+    except (OSError, ValueError):
+        pass
+
+    try:
+        for line in (cgroup_dir / "cpu.pressure").read_text(encoding="ascii").splitlines():
+            fields = dict(
+                part.split("=", 1)
+                for part in line.split()[1:]
+                if "=" in part
+            )
+            label = line.split()[0]
+            if label == "some":
+                if "avg10" in fields:
+                    snapshot["cpu_pressure_some_avg10"] = float(fields["avg10"])
+                if "total" in fields:
+                    snapshot["cpu_pressure_some_total_usec"] = int(fields["total"])
+            elif label == "full":
+                if "avg10" in fields:
+                    snapshot["cpu_pressure_full_avg10"] = float(fields["avg10"])
+                if "total" in fields:
+                    snapshot["cpu_pressure_full_total_usec"] = int(fields["total"])
+    except (OSError, ValueError, IndexError):
+        pass
+    return snapshot
+
+
+def add_cgroup_interval_metrics(metrics, start_snapshot, end_snapshot):
+    """Add cgroup quota, throttling, CPU-pressure, and memory-event deltas."""
+    if not start_snapshot or not end_snapshot:
+        return
+    static_fields = {
+        "cpu_quota_cores": "cpu_quota_cores",
+        "cpuset_cpu_count": "cpuset_cpu_count",
+        "memory_max_bytes": "memory_max_bytes",
+        "cpu_pressure_some_avg10_start": "cpu_pressure_some_avg10",
+        "cpu_pressure_full_avg10_start": "cpu_pressure_full_avg10",
+    }
+    for output, source in static_fields.items():
+        value = start_snapshot.get(source)
+        if isinstance(value, (int, float)):
+            metrics[f"benchmark_cgroup_{output}"] = value
+    delta_fields = {
+        "cpu_usage_seconds": ("cpu_usage_usec", 1_000_000),
+        "cpu_user_seconds": ("cpu_user_usec", 1_000_000),
+        "cpu_system_seconds": ("cpu_system_usec", 1_000_000),
+        "cpu_throttled_seconds": ("cpu_throttled_usec", 1_000_000),
+        "cpu_throttled_periods": ("cpu_nr_throttled", 1),
+        "cpu_total_periods": ("cpu_nr_periods", 1),
+        "cpu_pressure_some_seconds": ("cpu_pressure_some_total_usec", 1_000_000),
+        "cpu_pressure_full_seconds": ("cpu_pressure_full_total_usec", 1_000_000),
+        "memory_high_events": ("memory_event_high", 1),
+        "memory_max_events": ("memory_event_max", 1),
+        "memory_oom_events": ("memory_event_oom", 1),
+        "memory_oom_kill_events": ("memory_event_oom_kill", 1),
+    }
+    for output, (source, scale) in delta_fields.items():
+        before = start_snapshot.get(source)
+        after = end_snapshot.get(source)
+        if isinstance(before, (int, float)) and isinstance(after, (int, float)):
+            metrics[f"benchmark_cgroup_{output}"] = max(0, after - before) / scale
+    current_start = start_snapshot.get("memory_current_bytes")
+    current_end = end_snapshot.get("memory_current_bytes")
+    if isinstance(current_start, (int, float)) and isinstance(current_end, (int, float)):
+        metrics["benchmark_cgroup_memory_current_delta_bytes"] = (
+            current_end - current_start
+        )
+
+
 def count_persisted_region_chunks(root):
     """Count occupied chunk slots in Anvil region-file location tables."""
     root = Path(root)
@@ -385,6 +653,8 @@ def main():
     result = None
     benchmark_start_snapshot = None
     benchmark_end_snapshot = None
+    benchmark_cgroup_start_snapshot = None
+    benchmark_cgroup_end_snapshot = None
     benchmark_started_monotonic = None
     setup_end_snapshot = None
     region_chunks_before_benchmark = None
@@ -397,42 +667,10 @@ def main():
         for command in scenario.get("setup_commands", []):
             process.stdin.write(command + "\n")
             process.stdin.flush()
-        setup_wait = max(0.0, float(scenario.get("setup_wait_seconds", 5)))
-        setup_output_lines = []
-        setup_deadline = time.monotonic() + setup_wait
-        while True:
-            remaining = setup_deadline - time.monotonic()
-            try:
-                if remaining > 0:
-                    setup_line = lines.get(timeout=min(0.1, remaining))
-                else:
-                    setup_line = lines.get_nowait()
-            except queue.Empty:
-                if remaining <= 0:
-                    break
-                continue
-            setup_output_lines.append(setup_line)
 
-        setup_metrics = {"setup_output_lines_captured": len(setup_output_lines)}
-        for check in scenario.get("setup_output_checks", []):
-            metric_name = check["metric_name"]
-            pattern = re.compile(check["pattern"], re.IGNORECASE)
-            observed = sum(1 for setup_line in setup_output_lines if pattern.search(setup_line))
-            expected = int(check["expected_count"])
-            setup_metrics[metric_name] = observed
-            if observed != expected:
-                raise RuntimeError(
-                    f"Workload setup check {metric_name} expected {expected}, observed {observed}."
-                )
-
-        for forbidden in scenario.get("setup_forbidden_patterns", []):
-            pattern = re.compile(forbidden, re.IGNORECASE)
-            matches = [line for line in setup_output_lines if pattern.search(line)]
-            if matches:
-                raise RuntimeError(
-                    f"Workload setup produced forbidden output matching {forbidden!r}: "
-                    f"{matches[0].strip()}"
-                )
+        setup_output_lines, setup_metrics = collect_setup_output(
+            lines, process, scenario
+        )
 
         setup_end_snapshot = read_process_snapshot(process.pid)
         workload_setup_seconds = time.monotonic() - setup_started
@@ -450,6 +688,7 @@ def main():
 
         region_chunks_before_benchmark = count_persisted_region_chunks(server_root)
         benchmark_start_snapshot = read_process_snapshot(process.pid)
+        benchmark_cgroup_start_snapshot = read_cgroup_snapshot(process.pid)
         benchmark_started_monotonic = time.monotonic()
         benchmark_started = benchmark_started_monotonic
         for command in benchmark_commands:
@@ -480,6 +719,7 @@ def main():
         if pending:
             raise TimeoutError(f"Missing metric output(s): {', '.join(pending)}")
         benchmark_end_snapshot = read_process_snapshot(process.pid)
+        benchmark_cgroup_end_snapshot = read_cgroup_snapshot(process.pid)
         benchmark_finished_monotonic = time.monotonic()
 
         # Derive MSPT from the unrounded integer TPS field instead of the
@@ -522,6 +762,9 @@ def main():
                 metrics["synthetic_ticks_per_wall_second"] = synthetic_ticks / benchmark_wall_seconds
             add_process_interval_metrics(
                 metrics, "benchmark_process", benchmark_start_snapshot, benchmark_end_snapshot
+            )
+            add_cgroup_interval_metrics(
+                metrics, benchmark_cgroup_start_snapshot, benchmark_cgroup_end_snapshot
             )
             benchmark_cpu = metrics.get("benchmark_process_cpu_seconds")
             if isinstance(benchmark_cpu, (int, float)) and benchmark_cpu > 0:
