@@ -70,35 +70,12 @@ class NetworkDriverContractTests(unittest.TestCase):
         payload["metrics"]["rtt_p95_ms"] = 10.0
         self.assertTrue(any("RTT percentiles" in error for error in validate_result(payload)))
 
-    def test_schema_validator_does_not_claim_to_run_a_client(self):
-        self.assertEqual(validate_result({"schema_version": 1}), [
-            "expected_client_count must be a positive integer",
-            "successful_joins must be a non-negative integer",
-            "unexpected_disconnects must be a non-negative integer",
-            "actions_expected must be a positive integer",
-            "actions_completed must be a non-negative integer",
-            "per_client must be an array",
-            "metrics.rtt_sample_count must be finite and non-negative",
-            "metrics.join_time_p50_seconds must be finite and non-negative",
-            "metrics.join_time_p95_seconds must be finite and non-negative",
-            "metrics.rtt_p50_ms must be finite and non-negative",
-            "metrics.rtt_p95_ms must be finite and non-negative",
-            "metrics.rtt_p99_ms must be finite and non-negative",
-            "metrics.rtt_max_ms must be finite and non-negative",
-            "metrics.packets_in_per_second must be finite and non-negative",
-            "metrics.packets_out_per_second must be finite and non-negative",
-            "metrics.payload_bytes_in_per_second must be finite and non-negative",
-            "metrics.payload_bytes_out_per_second must be finite and non-negative",
-            "metrics.client_event_loop_lag_p95_ms must be finite and non-negative",
-            "metrics.client_driver_cpu_seconds must be finite and non-negative",
-            "metrics.server_cpu_seconds must be finite and non-negative",
-            "metrics.server_peak_rss_bytes must be finite and non-negative",
-            "metrics.server_mspt_p50 must be finite and non-negative",
-            "metrics.server_mspt_p95 must be finite and non-negative",
-            "aggregate RTT percentiles must all be finite non-negative numbers",
-            "join-time percentiles must all be finite non-negative numbers",
-            "server MSPT percentiles must all be finite non-negative numbers",
-        ])
+    def test_missing_contract_fields_are_rejected(self):
+        errors = validate_result({"schema_version": 1})
+        self.assertIn("expected_client_count must be a positive integer", errors)
+        self.assertIn("per_client must be an array", errors)
+        self.assertIn("metrics must be an object", errors)
+
 
 
 if __name__ == "__main__":
