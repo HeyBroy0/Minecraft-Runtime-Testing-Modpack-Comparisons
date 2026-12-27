@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-CAMPAIGNS = ("lithium-vs-gluon", "suite-vs-gluon")
+CAMPAIGNS = ("lithium-vs-gluon", "suite-vs-gluon", "mod-variability-sweep")
 WORKLOADS = ("tick-sprint", "entity-ai", "redstone-clock", "chunk-generation")
 SCENARIOS = WORKLOADS
 WORKFLOW_FIELDS = {
@@ -124,13 +124,14 @@ def load_request(path, workflow):
 def environment_for(request):
     """Return validated MCRT_* values; callers may append them to GITHUB_ENV."""
     campaign = request["campaign"]
-    suite = campaign == "suite-vs-gluon"
+    mod_sweep = campaign == "mod-variability-sweep"
+    suite = campaign == "suite-vs-gluon" or mod_sweep
     values = {
         "MCRT_CAMPAIGN": campaign,
         "MCRT_REPETITIONS": str(request["repetitions"]),
         "MCRT_SEED": str(request["seed"]),
         "MCRT_WORLD_SEED": request["world_seed"],
-        "MCRT_BUILD_CONFIG": "configs/server-build-suite.json" if suite else "configs/server-build-gluon.json",
+        "MCRT_BUILD_CONFIG": ("configs/server-build-mod-variability.json" if mod_sweep else "configs/server-build-suite.json") if suite else "configs/server-build-gluon.json",
         "MCRT_TEMPLATE_MATRIX": "configs/server-matrix-suite.json" if suite else "configs/server-matrix.json",
     }
     if request["workflow"] == "multi-workload":
