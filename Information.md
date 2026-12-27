@@ -34,7 +34,7 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric **dedicate
 - **Campaign dispatch:** [AI integration](docs/ai-workflow-access.md) · [local CLI/manual](docs/github-only-readiness.md)
 - **Approval and candidate scope:** [guardian guide](docs/parent-guardian-approval.md) · [mod inventory](docs/mod-inventory.md) · [comparison scope](docs/gluon-comparison-scope.md)
 - **Measured evidence and detailed progress:** [results](results/README.md) · [project status](summary.md)
-- **Rationale and future test classes:** [design decisions](docs/design-decisions.md) · [network harness](docs/network-benchmark-harness.md) · [network load plan](../configs/network-test-plan.json) · [future scope](docs/future-testing-scope.md)
+- **Rationale and future test classes:** [design decisions](docs/design-decisions.md) · [network harness](docs/network-benchmark-harness.md) · [network load plan](configs/network-test-plan.json) · [future scope](docs/future-testing-scope.md)
 
 ## Agent rules
 
