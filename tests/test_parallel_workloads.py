@@ -48,6 +48,8 @@ class ParallelWorkloadDesignTests(unittest.TestCase):
         lighting = next(item for item in SPEC["workloads"] if item["mod"] == "ScalableLux")
         self.assertEqual(lighting["factor"], "simultaneous_light_update_regions")
         self.assertIn("final_light_state_hash_matches_reference", lighting["required_correctness_checks"])
+        self.assertEqual(lighting["mod_version"], "0.3.0-alpha.0.7-fabric-mc26.3")
+        self.assertIn("9846025", lighting["compatibility"])
 
 
 if __name__ == "__main__":
