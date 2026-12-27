@@ -48,6 +48,15 @@ jobs:
       MCRT_ENABLE_JFR: ${{ inputs.enable_jfr }}
       MCRT_JFR_SETTINGS: profile
     steps:
+      - name: Require standing guardian authorization for Minecraft and Microsoft terms
+        env:
+          APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
+        run: |
+          if [[ "$APPROVED" != "true" ]]; then
+            echo "::error::Benchmark blocked. A parent/legal guardian must review the current Minecraft EULA (https://www.minecraft.net/en-us/eula) and Microsoft Services Agreement (https://www.microsoft.com/en-us/servicesagreement) and authorize benchmark runs on the minor's behalf. Set repository Actions variable MCRT_GUARDIAN_EULA_APPROVED to the exact value true after review. See docs/parent-guardian-approval.md."
+            exit 1
+          fi
+
       - name: Check out benchmark harness
         uses: actions/checkout@v4
 
