@@ -323,6 +323,97 @@ class ServerAdapterTests(unittest.TestCase):
             self.assertEqual(result["metrics"]["mspt"], 3.5)
             self.assertEqual(result["server_pack_sha256"], digest)
 
+    def test_runtime_overlay_is_applied_and_worker_count_is_verified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack_dir = root / "pack"
+            mods_dir = pack_dir / "mods"
+            mods_dir.mkdir(parents=True)
+            with zipfile.ZipFile(mods_dir / "async.jar", "w") as archive:
+                archive.writestr("fabric.mod.json", json.dumps({
+                    "schemaVersion": 1,
+                    "id": "async",
+                    "version": "0.2.6-hotfix+alpha-26.3",
+                    "name": "Async",
+                }))
+
+            fake_server = pack_dir / "fake_server.py"
+            fake_server.write_text(
+                "import sys\\n"
+                "print('Initialized Pool with 2 threads', flush=True)\\n"
+                "print('READY', flush=True)\\n"
+                "for line in sys.stdin:\\n"
+                "    if line.strip() == 'bench': print('MSPT: 3.5', flush=True)\\n"
+                "    if line.strip() == 'stop': break\\n",
+                encoding="utf-8"
+            )
+            digest = server.sha256_directory(pack_dir)
+            matrix = {
+                "configurations": [{
+                    "id": "async-worker-2",
+                    "server_pack": {
+                        "source_path": "pack",
+                        "sha256": digest,
+                        "server_root": ".",
+                        "start_command": [__import__("sys").executable, "fake_server.py"],
+                        "ready_regex": "READY",
+                        "startup_timeout_seconds": 10
+                    },
+                    "runtime_overlays": [{
+                        "mod_id": "async",
+                        "expected_version": "0.2.6-hotfix+alpha-26.3",
+                        "config_path": "config/async.toml",
+                        "worker_count": 2,
+                        "worker_setting": "maxThreads",
+                        "settings": {
+                            "maxThreads": 2,
+                            "disabled": False,
+                            "enableAsyncSpawn": False,
+                            "enableAsyncRandomTicks": False
+                        },
+                        "worker_verification_regex": r"Initialized Pool with (?P<workers>\\d+) threads",
+                        "worker_thread_prefix": "Async-Tick-Pool-Thread-"
+                    }]
+                }],
+                "scenarios": [{
+                    "id": "worker-overlay-smoke",
+                    "setup_commands": [],
+                    "setup_wait_seconds": 0,
+                    "benchmark_command": "bench",
+                    "measurement_timeout_seconds": 10,
+                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"},
+                    "runtime_requirements": {
+                        "require_worker_verification": True
+                    }
+                }]
+            }
+            matrix_path = root / "matrix.json"
+            matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+            output = root / "results"
+            output.mkdir()
+            environment = {
+                "MCRT_RUN_ID": "r0003",
+                "MCRT_CONFIG_ID": "async-worker-2",
+                "MCRT_SCENARIO_ID": "worker-overlay-smoke",
+                "MCRT_OUTPUT_DIR": str(output),
+                "MCRT_MATRIX": str(matrix_path)
+            }
+            with patch.dict(os.environ, environment, clear=False):
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    server.main()
+                finally:
+                    os.chdir(previous)
+
+            result = json.loads((output / "r0003.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["runtime_overlays"][0]["worker_count"], 2)
+            self.assertEqual(result["runtime_overlays"][0]["mod_version"], "0.2.6-hotfix+alpha-26.3")
+            self.assertEqual(result["metrics"]["mspt"], 3.5)
+            applied = (root / ".work" / "r0003" / "config" / "async.toml").read_text(encoding="utf-8")
+            self.assertIn("maxThreads = 2", applied)
+            self.assertIn("enableAsyncRandomTicks = false", applied)
+
     def test_local_pack_path_must_stay_inside_matrix_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

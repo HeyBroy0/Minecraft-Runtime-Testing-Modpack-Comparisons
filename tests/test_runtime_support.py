@@ -1,0 +1,261 @@
+import json
+import os
+import queue
+import tempfile
+import tomllib
+import unittest
+import zipfile
+from pathlib import Path
+
+from adapters.runtime_support import (
+    apply_runtime_overlay,
+    thread_cpu_deltas,
+    validate_cpu_preflight,
+    validate_runtime_telemetry,
+    verify_effective_worker_count,
+)
+
+
+class FakeProcess:
+    def poll(self):
+        return None
+
+
+def overlay_fixture(root, version="0.2.6-hotfix+alpha-26.3"):
+    mods = root / "mods"
+    mods.mkdir(parents=True, exist_ok=True)
+    jar = mods / "async.jar"
+    with zipfile.ZipFile(jar, "w") as archive:
+        archive.writestr("fabric.mod.json", json.dumps({
+            "schemaVersion": 1,
+            "id": "async",
+            "version": version,
+            "name": "Async",
+        }))
+    return {
+        "mod_id": "async",
+        "expected_version": "0.2.6-hotfix+alpha-26.3",
+        "config_path": "config/async.toml",
+        "settings": {
+            "maxThreads": 3,
+            "disabled": False,
+            "enableAsyncSpawn": False,
+        },
+        "worker_setting": "maxThreads",
+        "worker_count": 3,
+        "worker_verification_regex": r"Initialized Pool with (?P<workers>\d+) threads",
+        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
+    }
+
+
+def valid_events(worker_count=3):
+    events = []
+    for index in range(10):
+        events.append({
+            "schema_version": 1,
+            "event_type": "warmup_window",
+            "index": index,
+            "start_seconds": index * 30,
+            "duration_seconds": 30,
+            "completed_work": 30,
+            "throughput_per_second": 1.0,
+            "queue_depth_start": 4,
+            "queue_depth_end": 4,
+            "active_workers_peak": worker_count,
+        })
+    events.extend([
+        {
+            "schema_version": 1,
+            "event_type": "post_warmup",
+            "duration_seconds": 120,
+            "completed_work": 6000,
+            "throughput_per_second": 50.0,
+        },
+        {
+            "schema_version": 1,
+            "event_type": "runtime_config",
+            "effective_worker_count": worker_count,
+        },
+        {
+            "schema_version": 1,
+            "event_type": "workload_completion",
+            "counters": {"completed_ai_actions": 900},
+            "correctness_checks": {
+                "no_duplicate_or_missing_actions": True,
+                "final_state_matches_reference": True,
+            },
+            "reference_hashes": {
+                "final_state_sha256": "a" * 64,
+            },
+        },
+    ])
+    return events
+
+
+class RuntimeSupportTests(unittest.TestCase):
+    def test_overlay_checks_exact_mod_version_and_applies_settings(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            overlay = overlay_fixture(root)
+            applied = apply_runtime_overlay(root, overlay)
+            config = (root / "config" / "async.toml").read_text(encoding="utf-8")
+            self.assertIn("maxThreads = 3", config)
+            self.assertIn("disabled = false", config)
+            self.assertEqual(applied["worker_count"], 3)
+            self.assertEqual(len(applied["sha256"]), 64)
+
+    def test_overlay_rejects_wrong_pinned_mod_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            overlay = overlay_fixture(root, version="0.2.5")
+            with self.assertRaisesRegex(ValueError, "pinned mod mismatch"):
+                apply_runtime_overlay(root, overlay)
+
+    def test_overlay_writes_root_settings_before_existing_toml_tables(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            overlay = overlay_fixture(root)
+            config = root / "config" / "async.toml"
+            config.parent.mkdir()
+            config.write_text(
+                "[unrelated]\\nmaxThreads = 99\\n",
+                encoding="utf-8",
+            )
+            apply_runtime_overlay(root, overlay)
+            parsed = tomllib.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["maxThreads"], 3)
+            self.assertFalse(parsed["enableAsyncRandomTicks"])
+            self.assertEqual(parsed["unrelated"]["maxThreads"], 99)
+
+    def test_overlay_rejects_ambiguous_duplicate_setting(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            overlay = overlay_fixture(root)
+            config = root / "config" / "async.toml"
+            config.parent.mkdir()
+            config.write_text("maxThreads = 1\nmaxThreads = 2\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate TOML setting"):
+                apply_runtime_overlay(root, overlay)
+
+    def test_worker_count_requires_runtime_diagnostic(self):
+        overlay = {"mod_id": "async", "worker_count": 3,
+                   "worker_verification_regex": r"Initialized Pool with (?P<workers>\d+) threads"}
+        lines = queue.Queue()
+        lines.put("Initialized Pool with 3 threads")
+        self.assertEqual(verify_effective_worker_count(overlay, [], lines, FakeProcess()), 3)
+
+    def test_worker_count_mismatch_fails_closed(self):
+        overlay = {"mod_id": "async", "worker_count": 4,
+                   "worker_verification_regex": r"Initialized Pool with (?P<workers>\d+) threads"}
+        lines = queue.Queue()
+        lines.put("Initialized Pool with 2 threads")
+        with self.assertRaisesRegex(RuntimeError, "requested 4, runtime reported 2"):
+            verify_effective_worker_count(overlay, [], lines, FakeProcess())
+
+    def test_cpu_preflight_requires_quota_cpuset_and_affinity(self):
+        good = validate_cpu_preflight({
+            "cpu_quota_cores": 4.0,
+            "cpuset_cpu_count": 4,
+        }, required_cores=4, affinity_count=4)
+        self.assertTrue(good["valid"])
+        self.assertTrue(validate_cpu_preflight({
+            "cpu_quota_cores": None,
+            "cpuset_cpu_count": 4,
+        }, 4, 4)["valid"])
+        bad = validate_cpu_preflight({"cpu_quota_cores": 2.0, "cpuset_cpu_count": 8}, 4, 8)
+        self.assertFalse(bad["valid"])
+        self.assertTrue(any("quota" in item for item in bad["errors"]))
+        missing = validate_cpu_preflight(None, 4, 4)
+        self.assertFalse(missing["valid"])
+
+    def test_thread_cpu_attribution_reports_worker_pool_deltas(self):
+        start = {
+            (10, 11): {"pid": 10, "tid": 11, "name": "Async-Tick-Pool-Thread-0", "cpu_seconds": 1.0},
+            (10, 12): {"pid": 10, "tid": 12, "name": "Server thread", "cpu_seconds": 2.0},
+        }
+        end = {
+            (10, 11): {"pid": 10, "tid": 11, "name": "Async-Tick-Pool-Thread-0", "cpu_seconds": 3.5},
+            (10, 12): {"pid": 10, "tid": 12, "name": "Server thread", "cpu_seconds": 4.0},
+            (10, 13): {"pid": 10, "tid": 13, "name": "new thread", "cpu_seconds": 1.0},
+        }
+        result = thread_cpu_deltas(start, end, {"async": "Async-Tick-Pool-Thread-"})
+        self.assertTrue(result["supported"])
+        self.assertEqual(result["matched_thread_count"], 2)
+        self.assertEqual(result["cpu_seconds_by_pool"]["async"], 2.5)
+
+    def test_runtime_telemetry_derives_warmup_and_post_warmup_separately(self):
+        spec = {
+            "schema_version": 1,
+            "warmup_duration_seconds": 300,
+            "window_seconds": 30,
+            "stable_windows_required": 3,
+            "stability_tolerance_fraction": 0.05,
+            "post_warmup_duration_seconds": 120,
+            "required_counters": ["completed_ai_actions"],
+            "required_correctness_checks": [
+                "no_duplicate_or_missing_actions",
+                "final_state_matches_reference",
+            ],
+            "required_hashes": ["final_state_sha256"],
+        }
+        result = validate_runtime_telemetry(valid_events(), spec, [3])
+        self.assertTrue(result["valid"], result["errors"])
+        metrics = result["metrics"]
+        self.assertEqual(metrics["warmup_duration_seconds"], 300)
+        self.assertEqual(metrics["warmup_completed_work_first_60_seconds"], 60)
+        self.assertEqual(metrics["warmup_completed_work_first_300_seconds"], 300)
+        self.assertEqual(metrics["warmup_time_to_steady_state_seconds"], 90)
+        self.assertEqual(metrics["warmup_stable_throughput_per_second"], 1.0)
+        self.assertEqual(metrics["post_warmup_completed_work"], 6000)
+        self.assertEqual(metrics["post_warmup_throughput_per_second"], 50.0)
+
+    def test_runtime_telemetry_rejects_incomplete_windows_and_counters(self):
+        spec = {
+            "schema_version": 1,
+            "required_counters": ["completed_ai_actions"],
+            "required_correctness_checks": ["final_state_matches_reference"],
+            "required_hashes": ["final_state_sha256"],
+        }
+        events = valid_events()
+        events.pop(2)
+        events[-1]["counters"]["completed_ai_actions"] = 0
+        events[-1]["correctness_checks"]["final_state_matches_reference"] = False
+        result = validate_runtime_telemetry(events, spec, [3])
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("warm-up windows" in item for item in result["errors"]))
+        self.assertTrue(any("counter" in item for item in result["errors"]))
+        self.assertTrue(any("correctness barrier" in item for item in result["errors"]))
+
+    def test_runtime_telemetry_rejects_unknown_events_and_missing_barrier_contract(self):
+        spec = {
+            "schema_version": 1,
+            "required_counters": [],
+            "required_correctness_checks": [],
+            "required_hashes": [],
+        }
+        events = valid_events()
+        events.append({"schema_version": 1, "event_type": "guessed_tps_only"})
+        result = validate_runtime_telemetry(events, spec, [3])
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("unsupported event_type" in item for item in result["errors"]))
+        self.assertTrue(any("required_counters" in item for item in result["errors"]))
+        self.assertTrue(any("required_correctness_checks" in item for item in result["errors"]))
+        self.assertTrue(any("required_hashes" in item for item in result["errors"]))
+
+    def test_runtime_telemetry_rejects_bad_hash_and_worker_count(self):
+        spec = {
+            "schema_version": 1,
+            "required_counters": ["completed_ai_actions"],
+            "required_correctness_checks": ["final_state_matches_reference"],
+            "required_hashes": ["final_state_sha256"],
+        }
+        events = valid_events(worker_count=2)
+        events[-1]["reference_hashes"]["final_state_sha256"] = "not-a-hash"
+        result = validate_runtime_telemetry(events, spec, [3])
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("effective_worker_count" in item for item in result["errors"]))
+        self.assertTrue(any("SHA-256" in item for item in result["errors"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

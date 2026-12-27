@@ -21,9 +21,11 @@ jobs:
         run: python -m json.tool configs/example-matrix.json > /dev/null
       - name: Compile Python scripts
         run: python -m compileall -q scripts adapters tests
-      - name: Validate dedicated-server matrix
+      - name: Validate dedicated-server matrix and runtime adapter schema
         run: python scripts/validate_matrix.py configs/server-matrix.json --allow-template
-      - name: Test scheduler, analyzer, runner and matrix validation
+      - name: Validate pinned CPU campaign overlays and workload contracts
+        run: python scripts/validate_campaign_plan.py configs/cpu-scaling-campaign-plan.json --repository-root .
+      - name: Test scheduler, analyzer, runtime adapters and matrix validation
         run: python -m unittest discover -s tests -v
       - name: Generate sample schedule
         run: |
