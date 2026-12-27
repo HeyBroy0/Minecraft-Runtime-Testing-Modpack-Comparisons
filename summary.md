@@ -8,9 +8,9 @@
 
 The repository has progressed from a schedule/adapter scaffold to a working GitHub-hosted Fabric 26.3 dedicated-server benchmark pipeline. It builds matched server packs from pinned configuration, creates isolated observations in seeded randomized blocks, runs every arm sequentially on one worker, collects structured process telemetry, and produces workload-separated paired analysis.
 
-**Verified campaign evidence:** four three-arm campaigns completed with all planned observations valid: two tick-sprint campaigns (9 observations each) and two four-workload campaigns (36 observations each), for 90 valid observations across the four campaigns. The two 36-observation campaigns are the broader current evidence. They ran on different GitHub-hosted CPU models, so comparisons across arms are valid only against the baseline from the same campaign.
+**Campaign execution evidence:** four three-arm campaigns completed, with 90 observations carrying the legacy adapter-valid flag: two tick-sprint campaigns (9 observations each) and two four-workload campaigns (36 observations each). A post-hoc log audit found all historical redstone placements failed because their positions were not loaded; those 18 redstone rows did not perform the intended workload and are not valid redstone evidence. The legacy villager runs did summon 36 villagers each, but their spread selector returned no entities (the summons were already at fixed grid positions). The updated harness validates setup counts before marking new observations valid. Campaigns ran on different hosted CPU models, so compare each candidate only against its own campaign baseline.
 
-**Important pending work:** the 108-observation sprint-length/block-count reliability study is implemented but has not been run. The network harness is a design document, not an implementation. The project does not yet measure client rendering, integrated-server behavior, real-client networking, or local Ryzen performance.
+**Important pending work:** re-run the corrected redstone workload and the 108-observation sprint-length/block-count reliability study. The network harness is a design document, not an implementation. The project does not yet measure client rendering, integrated-server behavior, real-client networking, or local Ryzen performance.
 
 ## Completed campaign record
 
@@ -28,7 +28,7 @@ The detailed reports contain per-block changes, per-configuration statistics, wo
 | Component | Current state |
 |---|---|
 | Fabric pack builder | Implemented for pinned Minecraft 26.3 / Fabric Loader 0.20.1 / Java 25 campaign definitions; generates matched packs and a runtime matrix on the temporary runner. |
-| Server workloads | Four selectable dedicated-server workloads: tick-sprint, entity-ai, redstone-clock, chunk-generation. |
+| Server workloads | Four selectable dedicated-server workloads: tick-sprint, entity-ai, redstone-clock, chunk-generation. Current matrix verifies 36 villager summons, 24 observer placements after preloading chunks, and 225 force-loaded chunks. |
 | Scheduler and runner | Deterministic seeded randomized blocks; one fresh server process/state per observation; sequential execution on one worker. |
 | Server adapter | Startup/readiness, setup acknowledgement counters, required work-count assertions, measured commands, raw JSON/log output, archive SHA-256 checks, safe extraction, process shutdown. |
 | Telemetry | Timing stages, integer TPS and derived MSPT, process-tree CPU/RSS/thread/page-fault/context-switch/I/O counters, persisted-chunk accounting, host fingerprint. |
