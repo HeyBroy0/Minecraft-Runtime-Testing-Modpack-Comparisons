@@ -11,7 +11,7 @@ Build a reproducible system for comparing Minecraft Fabric runtime performance a
 
 **Active scope:** Minecraft 26.3, Fabric Loader 0.20.1, Java 25, dedicated-server packs, sequential execution, seeded randomized blocks, raw observations, paired analysis, and GitHub Actions artifacts.
 
-**Implemented:** pinned Fabric pack builder; generated runtime matrices; four selectable server workloads (tick-sprint, entity-ai, redstone-clock, chunk-generation); fresh server process/state per observation; randomized configuration and workload order; server startup/setup/measurement timing; Linux process-tree CPU, memory, thread and I/O counters; persisted terrain-chunk accounting; validation and paired analysis; Markdown reports; optional JFR diagnostics; and unit tests for the harness.
+**Implemented:** pinned Fabric pack builder; generated runtime matrices; four selectable server workloads; fresh server process/state per observation; randomized configuration and workload order; server startup/setup/measurement timing; Linux process-tree CPU, memory, thread and I/O counters; persisted terrain-chunk accounting; setup acknowledgement and work-count assertions; automatic work-equivalence reports; validation and paired analysis; Markdown reports; optional JFR diagnostics; and a local GitHub CLI dispatcher for the guarded reliability study.
 
 **Measured:** four three-arm campaigns completed on GitHub-hosted runners with all planned observations valid: two tick-sprint campaigns with 9 observations each, and two four-workload campaigns with 36 observations each. The multi-workload report contains the current workload-specific results. Compare candidates only against their own campaign baseline; different campaigns used different runner CPU models.
 
@@ -41,7 +41,7 @@ Build a reproducible system for comparing Minecraft Fabric runtime performance a
 | Task | Read next |
 |---|---|
 | Understand implementation, source paths, workflow behavior, metric semantics, artifacts/data locations, or tool choices | [Agent implementation reference](docs/agent-implementation-reference.md) |
-| Change scheduling, measurements, workloads, analysis, or campaign design | [Benchmark protocol](docs/benchmark-protocol.md) and [multi-workload protocol](docs/multi-workload-benchmarks.md) |
+| Change scheduling, measurements, workloads, analysis, or campaign design | [Benchmark protocol](docs/benchmark-protocol.md) and [multi-workload protocol](docs/multi-workload-benchmarks.md) |\n| Dispatch and collect the tick-length/block-count experiment | [Reliability-study dispatcher](scripts/dispatch-reliability-study.py) and [GitHub-only readiness](docs/github-only-readiness.md) |
 | Understand the exact Gluon/Lithium/server-suite pins and comparison arms | [Gluon comparison scope](docs/gluon-comparison-scope.md) |
 | Interpret completed benchmark outcomes | [Four-workload results](docs/benchmark-results-2026-12-26-multi-workload.md) and [tick-sprint results](docs/benchmark-results-2026-12-26.md) |
 | Evaluate a mod or assemble a pack | [Mod inventory and research](docs/mod-inventory.md) |
