@@ -1,11 +1,15 @@
 # Gluon server-side comparison scope
 
-This project builds two independent three-arm comparisons on Minecraft 26.3, Fabric Loader 0.20.1, Java 25, with the same pinned Fabric API dependency in every arm of each campaign.
+This document records the campaign arms and pinned server-side mod scope. The measured tick-sprint and four-workload campaigns are reported separately in [tick-sprint results](benchmark-results-2026-12-26.md) and [four-workload results](benchmark-results-2026-12-26-multi-workload.md).
 
-1. **Lithium vs Gluon:** clean baseline, Lithium 0.26.6, and Gluon Fabric 3.0.1.
-2. **Server optimization suite vs Gluon:** an independently seeded clean baseline, a combined server-side suite, and Gluon Fabric 3.0.1.
+## Campaign definitions
 
-Each arm in a campaign is cloned from one generated baseline world. Each campaign uses three randomized blocks, with one fresh server process for each configuration in each block. The two campaigns run on separate GitHub-hosted runners. Their within-campaign paired results are comparable; do not compare absolute baseline times across campaigns as though the runner hardware and thermal state were identical.
+The project builds two independent three-arm comparisons on Minecraft 26.3, Fabric Loader 0.20.1, Java 25, with the same pinned Fabric API dependency in every arm of each campaign:
+
+1. **Lithium vs Gluon:** common-dependency baseline, Lithium 0.26.6, and Gluon Fabric 3.0.1.
+2. **Server optimization suite vs Gluon:** independently built common-dependency baseline, a combined server-side suite, and Gluon Fabric 3.0.1.
+
+The first three-block campaign for each comparison measured tick-sprint only. Follow-up campaigns measured tick-sprint, entity AI, redstone clock, and chunk generation as separate workloads, with three randomized blocks per workload. The reports document the outcomes and limitations. Each observation uses a fresh server process and isolated copy of the campaign pack/world state. The two campaigns use separate GitHub-hosted runners; compare candidates only against their own campaign baseline.
 
 ## Server-side suite
 
@@ -27,8 +31,10 @@ The pinned Fabric API 0.169.4+26.3 is installed in the baseline and every candid
 
 ## Interpretation boundary
 
-The default `tick-sprint` remains a short server tick-sprint microbenchmark. It is useful for checking general tick throughput and runner-side resource use, but it does not directly exercise networking with connected clients, chunk generation, redstone workloads, XP-orb merges, or villager AI in a populated world. A strong follow-up should add one workload scenario per relevant subsystem before drawing broad conclusions about Gluon's full feature set.
+The four-workload results broaden the evidence beyond the initial tick-sprint microbenchmark, but coverage remains limited to four dedicated-server scenarios. Entity and redstone exposure counters are proxies rather than direct counts of AI decisions or redstone updates; chunk-generation persisted deltas are not live timed generation-event counters. Each workload has only three randomized blocks, so conclusions are preliminary and workload-specific.
+
+These campaigns do **not** measure real-client packet latency, network bandwidth, connected-player behavior, client rendering/UI performance, integrated-server performance, or every Gluon subsystem. Real-client networking needs a separate protocol-aware harness and must not be inferred from /tick sprint.
 
 ## Approval gate
 
-The workflow continues to require the repository's standing `MCRT_GUARDIAN_EULA_APPROVED=true` variable before it checks out code, downloads server files, or launches Minecraft. This project change does not set, modify, or bypass that gate.
+The build workflow continues to require the repository's standing MCRT_GUARDIAN_EULA_APPROVED=true variable before it checks out code, downloads server files, or launches Minecraft. This document does not set, modify, or bypass that gate.
