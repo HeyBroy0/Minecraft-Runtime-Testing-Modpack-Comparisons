@@ -8,10 +8,6 @@
 
 ## Executive status
 
-**Active expanded reliability sweep:** the 11-configuration individual-mod campaign has been dispatched for all four workloads, with 10k/25k/50k tick levels and 12 randomized blocks. Each workload has 396 planned observations (1,584 total). All four runs passed the live guardian gate and dispatch validation and are currently in sequential measurement: [tick-sprint #52062417376](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062417376), [entity-AI #52062419764](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062419764), [redstone #52062422427](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062422427), [chunk-generation #52062424986](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062424986). Results are not yet available.
-
-## Executive status
-
 The repository has progressed from a schedule/adapter scaffold to a working GitHub-hosted Fabric 26.3 dedicated-server benchmark pipeline. It builds matched server packs from pinned configuration, creates isolated observations in seeded randomized blocks, runs every arm sequentially on one worker, collects structured process telemetry, and produces workload-separated paired analysis.
 
 **Campaign execution evidence:** four three-arm campaigns completed, with 90 observations carrying the legacy adapter-valid flag: two tick-sprint campaigns (9 observations each) and two four-workload campaigns (36 observations each). A post-hoc log audit found all historical redstone placements failed because their positions were not loaded; those 18 redstone rows did not perform the intended workload and are not valid redstone evidence. The legacy villager runs did summon 36 villagers each, but their spread selector returned no entities (the summons were already at fixed grid positions). The updated harness validates setup counts before marking new observations valid. Campaigns ran on different hosted CPU models, so compare each candidate only against its own campaign baseline.
@@ -25,7 +21,9 @@ The repository has progressed from a schedule/adapter scaffold to a working GitH
 | Baseline vs Lithium vs Gluon | Tick-sprint; 3 blocks | 9 / 9 | [52017690611](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017690611) · [results](results/benchmark-results-2026-12-26.md) |
 | Baseline-suite vs server suite vs Gluon | Tick-sprint; 3 blocks | 9 / 9 | [52017694546](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52017694546) · [results](results/benchmark-results-2026-12-26.md) |
 | Baseline vs Lithium vs Gluon | Tick-sprint, entity AI, redstone clock, chunk generation; 3 blocks | 36 / 36 | [52021082895](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895) · [results](results/benchmark-results-2026-12-26-multi-workload.md) |
-| Baseline-suite vs server suite vs Gluon | Tick-sprint, entity AI, redstone clock, chunk generation; 3 blocks | 36 / 36 | [52021085575](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575) · [results](results/benchmark-results-2026-12-26-multi-workload.md) |
+| Baseline-suite vs server suite vs Gluon | Tick-sprint, entity AI, redstone clock, chunk generation; 3 blocks | 36 / 36 legacy-valid rows; historical redstone excluded | [52021085575](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575) · [results](results/benchmark-results-2026-12-26-multi-workload.md) |
+| Individual-mod sweep: tick-sprint | 11 configs × 3 tick lengths × 12 blocks | 396 / 396; audit 396/396 | [52062417376](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062417376) · [screen](results/mod-variability-screen-2026-12-27.md) |
+| Individual-mod sweep: entity-AI | 11 configs × 3 tick lengths × 12 blocks | 396 / 396; audit 396/396 | [52062419764](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52062419764) · [screen](results/mod-variability-screen-2026-12-27.md) |
 
 The detailed reports contain per-block changes, per-configuration statistics, workload definitions, runner context, and raw-artifact links. Three blocks per workload are preliminary evidence; entity-AI and some baseline measurements are notably variable. Do not turn these campaigns into a universal mod ranking or compare their absolute timings across different host CPUs.
 
@@ -65,6 +63,7 @@ For exact path responsibilities, artifact contents, metric definitions, and work
 | Topic | Canonical reference |
 |---|---|
 | Randomization, pairing, validity, statistics | [Benchmark protocol](docs/benchmark-protocol.md) |
+| Actions billing, per-job limits, graceful stop, partial-run recovery | [GitHub Actions runtime](docs/github-actions-runtime.md) |
 | Workload selector, four scenarios, telemetry, JFR, reliability experiment | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
 | Exact candidate pins and Gluon replacement scope | [Gluon comparison scope](docs/gluon-comparison-scope.md) |
 | Four-workload measured results | [Multi-workload results](results/benchmark-results-2026-12-26-multi-workload.md) |
@@ -82,10 +81,11 @@ Post-hoc inspection of the prior multi-workload logs found that the historical r
 The standard campaign launcher is `scripts/dispatch-benchmark.py`; it defaults to a six-block corrected redstone retest. The reliability dispatcher is `scripts/dispatch-reliability-study.py`. Both use the local authenticated GitHub CLI session and do not bypass the approval gate.
 
 
-1. Run the 108-observation reliability study with JFR disabled; inspect uncertainty-versus-cost curves and raw records.
-2. Increase independent randomized blocks and use multiple seeds before making strong workload-specific claims.
-3. Add direct tick-duration percentiles and validate direct workload counters for AI/pathfinding, redstone updates, and timed chunk generation.
-4. Implement real-client networking only after a pinned protocol-aware driver completes a full Minecraft 26.3 login/play session and passes integration tests.
-5. Consider local Ryzen, integrated-server, and rendering campaigns as separate test classes with their own isolation, telemetry, and correctness requirements.
+1. Complete chunk-generation and corrected redstone campaigns; validate raw observations and work-equivalence before interpretation.
+2. Complete the two ordinary Lithium/Gluon and suite/Gluon all-workload comparisons.
+3. Add direct tick-duration percentiles and direct workload counters for AI/pathfinding, redstone updates, and timed chunk generation.
+4. Test omitted server-side candidates (notably C2ME, RailOptimization, and Optimized Block Entities) only after exact mod build/version pins are available.
+5. Implement real-client networking only after a pinned protocol-aware driver completes a full Minecraft 26.3 login/play session and passes integration tests.
+6. Treat Voxy rendering, integrated-server behavior, and local Ryzen performance as separate test classes with their own isolation, telemetry, and correctness requirements.
 
 Do not expand scope by adding many mods or tool dependencies before the workload, metric, compatibility evidence, and correctness check are defined.
