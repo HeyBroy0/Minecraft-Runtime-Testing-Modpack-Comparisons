@@ -16,7 +16,7 @@ The current matrix contains four workloads:
 |---|---|---|
 | `tick-sprint` | Empty-world tick throughput | Stabilize daytime and mob spawning, then `/tick sprint 10000`. |
 | `entity-ai` | Villager/entity AI load | Spawn 36 persistent villagers on a fixed 6×6 grid; verify all 36 summon acknowledgements. |
-| `redstone-clock` | Redstone update/tick load | Place 12 independent pairs of opposing observers and let the clocks settle, then measure 10,000 synthetic ticks. |
+| `redstone-clock` | Redstone update/tick load | Force-load the observer area, place 12 independent pairs of opposing observers, verify all 24 placements, then measure the selected synthetic tick count. |
 | `chunk-generation` | Chunk load/generation | Force-load a 15×15 region (225 chunks) centered near the origin, then run the tick sprint while those chunks remain loaded. The forceload command is included in the measured command interval. |
 
 Every run starts a new server process from a fresh copy of that configuration's same campaign world snapshot. Therefore villagers, observer clocks, and forced chunks from one observation cannot leak into the next observation.
