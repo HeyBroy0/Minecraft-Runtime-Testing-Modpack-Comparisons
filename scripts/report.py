@@ -17,8 +17,8 @@ def fmt(value):
 
 def append_measurements(lines, report):
     lines += [
-        "| Configuration | Metric | n | Median | Mean | Sample SD | MAD | Min | Max |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Configuration | Metric | n | Median | Mean | Sample SD | MAD | CV (%) | Min | Max |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for config, details in sorted(report.get("configurations", {}).items()):
         for metric, stats in sorted(details.get("metrics", {}).items()):
@@ -26,6 +26,7 @@ def append_measurements(lines, report):
                 f"| {config} | {metric} | {stats.get('n', 0)} | "
                 f"{fmt(stats.get('median'))} | {fmt(stats.get('mean'))} | "
                 f"{fmt(stats.get('sample_stddev'))} | {fmt(stats.get('mad'))} | "
+                f"{fmt(stats.get('coefficient_of_variation_percent'))} | "
                 f"{fmt(stats.get('min'))} | {fmt(stats.get('max'))} |"
             )
     lines += ["", "### Paired block comparisons", ""]
@@ -40,7 +41,11 @@ def append_measurements(lines, report):
             lines += [
                 f"**{metric}** — {stats.get('paired_blocks', 0)} paired blocks; "
                 f"median difference {fmt(stats.get('median_candidate_minus_baseline'))}; "
-                f"median percentage change {fmt(stats.get('median_percent_change_vs_baseline'))}%.",
+                f"paired-difference SD {fmt(stats.get('sample_stddev_difference'))}; "
+                f"paired-difference MAD {fmt(stats.get('median_absolute_deviation'))}; "
+                f"median percentage change {fmt(stats.get('median_percent_change_vs_baseline'))}%; "
+                f"percentage-change SD {fmt(stats.get('sample_stddev_percent_change'))}; "
+                f"percentage-change MAD {fmt(stats.get('mad_percent_change'))}.",
                 "",
                 "| Block | Baseline | Candidate | Difference | Change (%) |",
                 "|---:|---:|---:|---:|---:|",
