@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -30,10 +31,23 @@ class RunScheduleTests(unittest.TestCase):
                 }),
                 encoding="utf-8",
             )
+            matrix = root / "matrix.json"
+            matrix.write_text(
+                json.dumps({
+                    "scenarios": [{
+                        "id": "smoke",
+                        "parameters": {"synthetic_ticks": 10000, "entity_count": 4},
+                        "benchmark_command": "/tick sprint 10000",
+                        "work_metric_expectations": {"entities_confirmed": "entity_count"},
+                    }]
+                }),
+                encoding="utf-8",
+            )
             adapter = root / "fail_adapter.py"
             adapter.write_text("raise SystemExit('simulated adapter failure')\n", encoding="utf-8")
             output = root / "results"
-            with patch(
+            with patch.dict(os.environ, {"MCRT_MATRIX": str(matrix)}, clear=False):
+                with patch(
                 "sys.argv",
                 [
                     "run-schedule.py",
@@ -42,14 +56,17 @@ class RunScheduleTests(unittest.TestCase):
                     "--output-dir", str(output),
                 ],
             ):
-                with self.assertRaises(SystemExit) as raised:
-                    run_schedule.main()
+                    with self.assertRaises(SystemExit) as raised:
+                        run_schedule.main()
 
             self.assertEqual(raised.exception.code, 1)
             record = json.loads((output / "r0001.json").read_text(encoding="utf-8"))
             summary = json.loads((output / "execution-summary.json").read_text(encoding="utf-8"))
             self.assertFalse(record["valid"])
             self.assertTrue(record["failure_reason"])
+            self.assertEqual(record["workload_parameters"], {"synthetic_ticks": 10000, "entity_count": 4})
+            self.assertEqual(record["benchmark_commands"], ["/tick sprint 10000"])
+            self.assertEqual(record["work_metric_expectations"], {"entities_confirmed": "entity_count"})
             self.assertEqual(summary["failed_runs"], 1)
             self.assertEqual(summary["successful_runs"], 0)
 
