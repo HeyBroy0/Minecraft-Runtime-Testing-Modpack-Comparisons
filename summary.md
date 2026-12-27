@@ -4,7 +4,7 @@
 **Canonical branch:** main  
 **Purpose:** detailed progress, evidence, and backlog. For default AI context, start with [Information.md](Information.md); load this file only for progress or evidence tasks.
 
-**Latest activity:** reliability-study run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) is in progress. Post-dispatch validation [52059615805](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed.
+**Latest activity:** reliability-study run [52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) completed successfully with 108/108 runs and 108/108 work-equivalence checks passing. See the [report](results/reliability-study-2026-12-27.md) and [raw artifact](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471/artifacts/17956586017). Post-dispatch validation [52059615805](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed.
 
 ## Executive status
 
