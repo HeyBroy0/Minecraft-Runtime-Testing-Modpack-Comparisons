@@ -123,17 +123,6 @@
           ]
         },
         {
-          "name": "Krypton",
-          "slug": "krypton",
-          "project_id": "fQEb0iXm",
-          "version_id": "UugdIYJw",
-          "version_number": "0.3.2",
-          "provided_dependency_ids": [
-            "P7dR8mSH",
-            "wlxCP3za"
-          ]
-        },
-        {
           "name": "Clumps",
           "slug": "clumps",
           "project_id": "Wnxd13zP",
@@ -161,6 +150,17 @@
           "version_number": "3.0.1"
         }
       ]
+    }
+  ],
+  "excluded_candidates": [
+    {
+      "name": "Krypton",
+      "slug": "krypton",
+      "project_id": "fQEb0iXm",
+      "version_id": "UugdIYJw",
+      "version_number": "0.3.2",
+      "status": "blocked",
+      "reason": "User-confirmed compatibility problems in the target personal modpack. Retain this record; do not add Krypton to active profiles, candidate matrices, or rediscovery queues unless the user explicitly re-enables it."
     }
   ]
 }

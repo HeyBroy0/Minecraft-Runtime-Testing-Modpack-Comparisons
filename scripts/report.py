@@ -64,6 +64,128 @@ def append_measurements(lines, report):
         lines.append("")
 
 
+
+def append_diagnostics(lines, diagnostics):
+    if not diagnostics:
+        return
+    lines += [
+        "## Automated drift, dependence, resource, and workload diagnostics",
+        "",
+        diagnostics.get("method", ""),
+        "",
+        f"- Minimum independent blocks for inferential tests: {diagnostics.get('minimum_inferential_blocks', 'n/a')}",
+        f"- Multiple-testing policy: {diagnostics.get('fdr', 'n/a')}",
+        "",
+    ]
+    host = diagnostics.get("host_fingerprint") or {}
+    if host:
+        lines += ["### Runner fingerprint", ""]
+        for key in ("runner_os", "os", "kernel", "cpu_model", "logical_cpu_count",
+                    "total_memory_bytes", "java_version", "github_runner"):
+            if host.get(key) is not None:
+                lines.append(f"- {key}: {host[key]}")
+        lines.append("")
+
+    for workload, item in sorted(diagnostics.get("workloads", {}).items()):
+        lines += [f"### {workload}", ""]
+        metric = item.get("primary_metric")
+        lines.append(f"- Preselected primary metric: {metric}" if metric else
+                     "- Primary metric: not available; inferential outcome tests suppressed")
+        if item.get("primary_metric_note"):
+            lines.append(f"- Metric interpretation: {item['primary_metric_note']}")
+        work = item.get("work_equivalence") or {}
+        counts = work.get("run_check_counts") or {}
+        lines.append(
+            "- Declared work checks: "
+            f"{counts.get('equivalent', 0)} equivalent, {counts.get('failed', 0)} failed, "
+            f"{counts.get('unverified', 0)} unverified; complete randomized blocks equivalent: "
+            f"{work.get('all_complete_blocks_equivalent')}"
+        )
+        lines.append(f"- Work-equivalence scope: {work.get('interpretation', '')}")
+        lines.append("")
+
+        order = item.get("block_order_drift") or {}
+        lines += ["**Block-order / temporal drift**", "",
+                  f"- Status: {order.get('status', 'not tested')}",
+                  f"- Kendall tau-b across block order: {fmt(order.get('kendall_tau_b'))}; "
+                  f"permutation p: {fmt(order.get('p_value'))}; within-family BH q: {fmt(order.get('q_value_bh_within_family'))}",
+                  f"- Theil-Sen slope: {fmt(order.get('slope_percent_cost_per_block'))}% cost per block "
+                  f"(log-cost slope {fmt(order.get('theil_sen_log_cost_slope_per_block'))}); "
+                  f"bootstrap 95% CI (log scale): {order.get('slope_95_percent_bootstrap_ci_log_cost')}",
+                  ""]
+        elapsed = order.get("elapsed_time_trend") or {}
+        minutes = elapsed.get("elapsed_minutes") or []
+        span = max(minutes) if minutes else None
+        lines += ["**Elapsed-time trend**", "",
+                  f"- Blocks with usable timestamps: {elapsed.get('blocks_with_timestamps', 0)}; "
+                  f"elapsed span: {fmt(span)} minutes",
+                  f"- Descriptive Theil-Sen estimate: {fmt(elapsed.get('percent_cost_change_per_hour'))}% cost/hour; "
+                  f"log-cost/hour slope: {fmt(elapsed.get('theil_sen_log_cost_slope_per_hour'))}; "
+                  f"bootstrap 95% CI: {elapsed.get('bootstrap_ci_log_cost_per_hour')}",
+                  "- Elapsed-time slope describes the same temporal sequence; it is not an additional independent significance test.",
+                  ""]
+
+        position = item.get("block_position_effect") or {}
+        lines += ["**Within-block position effect**", "",
+                  f"- Status: {position.get('status', 'not tested')}; blocks: {position.get('blocks', 0)}; "
+                  f"mean within-block Spearman rho: {fmt(position.get('mean_within_block_spearman_rho'))}; "
+                  f"randomization p: {fmt(position.get('p_value'))}; BH q: {fmt(position.get('q_value_bh_within_family'))}",
+                  ""]
+        acf = item.get("autocorrelation") or {}
+        lines += ["**Block-level autocorrelation**", "",
+                  f"- Status: {acf.get('status', 'not tested')}; ACF lags 1-3: {acf.get('acf_lags_1_to_3', [])}; "
+                  f"Ljung-Box Q: {fmt(acf.get('ljung_box_q'))}; df: {acf.get('degrees_of_freedom', 'n/a')}; "
+                  f"p: {fmt(acf.get('p_value'))}; BH q: {fmt(acf.get('q_value_bh_within_family'))}",
+                  ""]
+
+        config_trends = item.get("configuration_trends") or []
+        if config_trends:
+            lines += ["**Configuration-specific trends**", "",
+                      "| Configuration | Blocks | Kendall tau-b | p | BH q | Status |",
+                      "|---|---:|---:|---:|---:|---|"]
+            for row in config_trends:
+                lines.append(f"| {row.get('configuration')} | {row.get('blocks')} | "
+                             f"{fmt(row.get('kendall_tau_b'))} | {fmt(row.get('p_value'))} | "
+                             f"{fmt(row.get('q_value_bh_within_family'))} | {row.get('status')} |")
+            lines.append("")
+
+        resources = item.get("host_resource_summary") or {}
+        if resources:
+            lines += ["**Host-resource summary**", "",
+                      "| Resource metric | n | Min | Median | Max | Non-zero runs | Distinct values |",
+                      "|---|---:|---:|---:|---:|---:|---:|"]
+            for key, row in sorted(resources.items()):
+                lines.append(f"| {key} | {row.get('n_runs')} | {fmt(row.get('min'))} | "
+                             f"{fmt(row.get('median'))} | {fmt(row.get('max'))} | "
+                             f"{row.get('nonzero_runs')} | {row.get('distinct_values')} |")
+            lines.append("")
+
+        trends = item.get("host_resource_trends") or []
+        if trends:
+            lines += ["**Host-resource time trends**", "",
+                      "| Resource | Blocks | Kendall tau-b | p | BH q |",
+                      "|---|---:|---:|---:|---:|"]
+            for row in trends:
+                lines.append(f"| {row.get('metric')} | {row.get('blocks')} | "
+                             f"{fmt(row.get('kendall_tau_b'))} | {fmt(row.get('p_value'))} | "
+                             f"{fmt(row.get('q_value_bh_within_family'))} |")
+            lines.append("")
+
+        associations = item.get("resource_performance_associations") or []
+        if associations:
+            lines += ["**Exploratory resource/performance associations**", "",
+                      "| Resource | Blocks | Kendall tau-b | p | BH q |",
+                      "|---|---:|---:|---:|---:|"]
+            for row in associations:
+                lines.append(f"| {row.get('resource_metric')} | {row.get('blocks')} | "
+                             f"{fmt(row.get('kendall_tau_b'))} | {fmt(row.get('p_value'))} | "
+                             f"{fmt(row.get('q_value_bh_within_family'))} |")
+            lines.append("")
+        lines += ["**Diagnostic cautions**", ""]
+        lines += [f"- {warning}" for warning in item.get("caveats", [])]
+        lines.append("")
+
+
 def render(report):
     lines = [
         "# Benchmark analysis",
@@ -117,6 +239,8 @@ def render(report):
     else:
         lines += ["", "## Measurements", ""]
         append_measurements(lines, report)
+
+    append_diagnostics(lines, report.get("diagnostics"))
 
     lines += [
         "## Precision note",

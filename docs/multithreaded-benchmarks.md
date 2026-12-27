@@ -1,110 +1,75 @@
 # Multithreaded workload and CPU-scaling protocol
 
-> Proposal for measuring server main-thread pressure and mod worker-pool scaling. This is a design, not a completed benchmark.
+> This defines the next benchmark family. It is a design and candidate matrix, not evidence that these campaigns have run.
 
-## What the current runner provides
+## CPU allocation: distinguish worker count from vCPU count
 
-The standard public GitHub-hosted ubuntu-24.04 runner exposes **4 vCPUs, 16 GB RAM, and 14 GB SSD**. Each standard runner is a fresh VM. The one-CPU ubuntu-slim runner is a container on a shared VM and is not the right choice for detailed CPU scaling.
+The standard GitHub-hosted `ubuntu-24.04` runner exposes four vCPUs, 16 GB RAM, and 14 GB SSD. It is not a one-thread VM, but it is not a genuine 8- or 16-vCPU machine either. On this runner, settings 1, 2, and 4 are valid CPU-backed scaling points; 8 and 16 are explicitly labelled oversubscription tests.
 
-The existing captures show os.cpu_count() = 4 on all three long campaigns. Process-tree CPU seconds divided by measured wall time reached roughly 2.4–3.1 CPU-core equivalents. That proves the Java process tree already executes work across multiple CPUs. It does not reveal which Java thread did the work.
+Use the requested worker settings **1, 2, 4, 8, and 16**. Prefer 16 over 12 so the matrix is easy to compare with a 16-vCPU host. Each benchmark campaign must pin an exact runner label / image and record the hardware fingerprint. Before each observation, require both the effective cgroup cpuset count and CPU quota to be at least the intended vCPU allocation. Capture them at benchmark start and end; fail the observation and quarantine the block if they change. Do not silently fall back to a smaller runner. One job uses one runner at a time, and all arms in a paired block use the same runner class.
 
-A Java dedicated server still has a central Server thread responsible for the primary tick loop. Other work can run on worker pools, such as C2ME asynchronous chunk tasks, plus JVM compiler and garbage-collection threads. More workers cannot make a serial main-thread section parallel.
+For a true 8- or 16-vCPU allocation, use an appropriately sized GitHub larger runner and enforce the preflight gate. A 4-vCPU runner with a 16-thread pool is useful as a contention/oversubscription stress test, but it is not evidence of 16-core scaling. Record pool size, effective pool threads, cpuset, quota, CPU pressure, throttled periods/time, and process/thread CPU separately. A pool setting is not the same as an OS CPU allocation, and peak thread count is not active worker count.
 
-## Candidate: C2ME chunk-generation scaling
+## Candidate workloads and factors
 
-Use C2ME because its purpose is concurrent chunk management and chunk performance, making it a better test of worker-pool scaling than an empty tick-sprint.
+### 1. C2ME — chunk generation, persistence, and reload
 
-Candidate pin for the first experiment:
-- Minecraft 26.3 / Fabric / Java 25.
-- C2ME Fabric 0.4.2-alpha.0.134+26.3, pinned by exact artifact and SHA-256.
-- Treat this as an alpha build, not a stable release.
-- Pin Fabric API and all other dependencies; do not allow latest-version resolution.
-- Change only config/c2me.toml key globalExecutorParallelism.
+Pin the exact Minecraft 26.3 C2ME build and its complete config. The current 26.3 candidate is an alpha build, so treat it as experimental and require clean correctness/crash checks before performance interpretation.
 
-The C2ME maintainers describe globalExecutorParallelism as controlling thread allocations and usually affecting C2ME's executor thread count. The default is computed from CPU and memory conditions; excessively high values can create memory pressure or slow other tasks, while too-low values can slow world generation. Verify the actual effective value from server startup output for every run; do not assume writing the file guarantees it was honored.
+Do not combine generation and persistence into one number. Use three separate phases with identical seeded world snapshots per observation:
 
-## Thread-count matrix
+1. **Cold generation:** restore a clean snapshot with a fixed set of empty target coordinates. Generate each target exactly once. Wait for an explicit completion barrier that verifies every target chunk reaches the required completed status and records the complete coordinate set/hash. Report completed chunks/second, CPU-seconds per completed chunk, queue wait/backlog, and tick impact. A force-load acknowledgement alone is not chunk completion.
+2. **Persistence:** start only after the generation barrier. Issue a save/flush and wait for a positive save-completion / I/O-quiescence barrier. Report persistence wall time, bytes written, dirty chunks flushed, and CPU-seconds per persisted chunk. No new generation should occur during this phase.
+3. **Warm reload/read:** restart from the persisted snapshot and measure load/deserialization separately, with the same coordinate/status checks.
 
-| Configured worker count | Meaning on a 4-vCPU standard runner |
-|---:|---|
-| 1 | Single-worker control |
-| 2 | Partial CPU parallelism |
-| 4 | Approximately matches available logical CPUs |
-| 8 | Oversubscribed by 2×; measures contention/queue overhead |
-| 16 | Oversubscribed by 4×; stress test, not 16-core scaling |
+A continuous-generation stress test may be added separately, but it must use fresh disjoint coordinates or a fresh restored snapshot for each observation. Reusing already-generated regions mostly measures cached access and changes the work. Set C2ME's worker parallelism to 1/2/4/8/16 where the pinned build exposes a supported setting; verify the effective pool size at runtime. A direct completed-chunk counter and coordinate manifest are release blockers for a throughput claim.
 
-Use eight randomized paired blocks initially: 5 settings × 8 blocks = 40 fresh server observations. The 1-thread setting is the baseline for relative speedup; an optional no-C2ME baseline can be reported separately as a different configuration.
+### 2. Async — entity AI and random ticks (separate scenarios)
 
-These tests can show the optimum executor size for a 4-vCPU machine. They cannot establish true 8- or 16-core scaling. GitHub larger runners are available only to organizations and enterprises on GitHub Team or GitHub Enterprise Cloud, and are paid. A real 16-vCPU scaling curve therefore requires a suitable larger runner or a controlled 16-vCPU/self-hosted machine.
+Pin the target Async build/config and record its `maxThreads` setting and effective worker count.
 
-## Workload design
+- **Entity AI:** spawn the same entity count/types at deterministic coordinates, use the same AI goals/pathfinding environment, and measure AI decision/path-step completion plus per-tick CPU. Verify entity count, initial state, and a defined end-state or action count; summon acknowledgements alone are insufficient.
+- **Random ticks:** use a fixed seed, fixed chunk/section area, explicit randomTickSpeed, and identical eligible block states. Toggle only Async's random-tick feature. Verify expected state transitions or a deterministic count/hash of changed eligible blocks. Treat this mode as experimental and correctness-sensitive.
 
-The current chunk workload force-loads 225 chunks and then runs a tick sprint. Its chunks_force_loaded=225 is a command acknowledgement; newly_persisted_region_chunks=1152 is a coarse Anvil region-table proxy. Neither is a precise per-chunk completion barrier.
+Do not combine entity AI and random ticks into one headline metric; they have different scheduling and correctness properties.
 
-For the thread-scaling test:
-1. Start from a clean, checksum-verified world snapshot for every observation.
-2. Select the same target chunk region and world seed.
-3. Queue chunk generation/loading with the same command for every setting.
-4. Wait until every target chunk reaches a defined completed/full status; record the exact count and coordinate-set fingerprint.
-5. Record warm-up separately; do not include it in the measured generation rate.
-6. Stop the measurement only after the completion barrier passes.
-7. Save the world and compare the exact newly generated chunk-coordinate set; if content equivalence is meaningful, also compare a deterministic digest.
+### 3. Worldthreader — mixed work across dimensions
 
-Start with the 225-chunk region for a pilot. If it completes too quickly to saturate the worker pool, increase the region size before the full eight-block matrix. Do not infer chunk throughput from the tick-sprint TPS message.
+Worldthreader parallelizes dimension ticks and synchronizes dimension progression at a barrier. Use 1, 2, and 3 loaded dimensions (Overworld, Nether, End), with matched per-dimension workloads combining entities/AI, block entities, scheduled ticks/redstone, and random ticks. Keep each dimension's work calibrated and report both aggregate server tick duration and per-dimension work/time where telemetry permits. Add explicit cross-dimension portal/teleport and shared command/scoreboard correctness checks. Inter-dimensional command ordering can differ from same-dimension ordering; include correctness assertions rather than assuming vanilla cross-dimension ordering.
 
-## CPU and main-thread instrumentation
+This candidate's primary concurrency factor is the number of concurrently ticking dimensions; do not fabricate a worker-count setting if the selected build does not expose one. Use the same verified vCPU allocations for the 1/2/4/8/16 resource envelope and record whether available dimension tasks actually saturate it.
 
-### Primary, low-overhead metrics
+### 4. Fabrolia — multiple islands in one dimension, then cross-dimension
 
-The benchmark adapter now adds cgroup-v2 measurements around each measured interval:
-- effective CPU quota and cpuset CPU count;
-- cgroup CPU usage and CFS throttled periods/time;
-- CPU pressure totals/averages;
-- memory limit/current and memory pressure/OOM event deltas.
+Fabrolia's concurrency unit is a spatially separated island/region, not an entire dimension. First test 1, 2, 4, and 8 independently loaded islands in the same dimension; keep islands far enough apart that region grouping cannot merge them. Give each island an identical mixed workload and report per-island TPS/MSPT, worker CPU, queue delay, and total completed useful work. Then run a separate cross-dimension experiment with matched island counts per dimension and the cross-dimension coupling option recorded. This distinguishes intra-dimension region scheduling from dimension-level parallelism.
 
-These indicate whether the job hit its CPU quota or experienced CPU/memory pressure. They should be collected for every observation, including non-JFR runs.
+Where the mod exposes `regionWorkerCount` / helper-pool settings, pin and report each separately; do not assume a single thread-count knob controls every pool. Include redstone/item-order and entity-interaction correctness checks because parallel islands can alter scheduling boundaries.
 
-### Diagnostic per-thread profile
+### 5. Adjacent candidates
 
-For a separate diagnostic subset, enable JFR and explicitly collect:
-- jdk.CPULoad;
-- jdk.ThreadCPULoad with a shorter sampling period (for example 500 ms) during a sufficiently long measurement;
-- thread names and method samples;
-- garbage collection and compilation events.
+- **ScalableLux:** a lighting-engine candidate, not a general entity/world tick scheduler. Test dense light changes and concurrent chunk-generation/lighting as separate workloads; verify light propagation completes and final light-state hashes match.
+- **Threadcore:** watchlist only until a current 26.3 Fabric server build is verified. Do not add it to a main campaign based on older release compatibility.
+- **Folia:** a separate Paper-derived server platform, not a Fabric mod to be inserted into these modpack matrices. Consider only as a separately versioned platform comparison after the Fabric matrix is stable.
 
-JDK 25 jfr configure supports per-event periods. The standard profile configuration's thread CPU-load interval is too coarse for a sub-second sprint; use a custom diagnostic JFC and a 30–60 second measured interval. JFR sampling is diagnostic, not exact CPU accounting, and can perturb timing; keep it out of primary comparisons.
+Do not stack Async, Worldthreader, Fabrolia, Threadcore, or other overlapping parallel-tick systems in the first pass. Compare each candidate standalone against the same baseline; test combinations only after independent correctness and performance results show a justified interaction.
 
-Aggregate CPU by named thread group:
-- Server thread — main tick-loop CPU share;
-- C2ME worker threads — chunk task CPU share;
-- GC/compiler threads — JVM housekeeping and JIT overhead;
-- other threads — I/O and background activity.
+## Measurements common to every case
 
-### Metrics to report
+- Main server thread CPU time and p50/p95/p99 tick duration.
+- Per-worker/thread CPU seconds, worker pool active/queued counts, queue wait and completed tasks.
+- Total process-tree CPU time / effective cores; cgroup cpuset and quota; throttling and CPU pressure.
+- Memory current/peak, GC pauses/allocation, JIT compilation, context switches, page faults, I/O and RSS.
+- Direct completed-work throughput and work-equivalence signatures, not just setup acknowledgements.
+- Record every configured thread cap and the observed number of active workers; peak thread count alone does not measure parallel utilization.
 
-- Main-thread CPU utilization and p50/p95/p99 tick duration.
-- Sum of worker-thread CPU seconds and maximum individual worker share.
-- Main-thread share of total server CPU.
-- Total process-tree CPU-seconds and effective CPU cores used.
-- Cgroup CPU throttled time, throttled periods, CPU pressure, memory pressure.
-- Completed chunks/second and CPU-seconds per completed chunk.
-- Task queue delay/backlog, failures, and work-equivalence.
+Use lightweight OS per-thread CPU counters as the primary accounting where available, and JFR thread CPU/method samples for a diagnostic subset only. JFR sampling is not exact CPU accounting and can perturb timings; keep it out of the primary comparison run.
 
-The objective is not to maximize the thread count. It is to increase completed useful work while keeping the main thread responsive and avoiding excess context switching, queue contention, GC pressure, and quota throttling.
+## Schedule and interpretation
 
-## Analysis
+For each candidate/workload, run randomized paired blocks with one observation per setting. Use at least eight blocks for inferential reporting; more are preferable for stable p95 and correlation estimates. Analyze a preselected primary outcome, block-order drift, run position, block autocorrelation, work equivalence and host-resource telemetry using the rules in [benchmark-analysis.md](benchmark-analysis.md). The randomized block is the statistical unit.
 
-Use randomized blocks, with one observation for each thread setting in every block. The block—not each thread sample—is the independent statistical unit.
-
-For each setting, report:
-- median throughput and paired speedup versus the 1-thread baseline;
-- bootstrap confidence intervals resampled by block;
-- parallel efficiency = speedup / configured worker count;
-- worker CPU utilization and main-thread CPU share;
-- resource pressure and work-equivalence.
-
-Do not pool JFR samples as independent benchmark repetitions. Do not compare 8/16-worker results on a 4-vCPU runner with real 8/16-vCPU results.
+Report speedup against the one-worker baseline, parallel efficiency (speedup divided by worker count), main-thread CPU share, total useful throughput, and oversubscription cost. The target is more completed useful work with lower main-thread pressure—not the largest worker count.
 
 ## Status
 
-Not yet launched. The C2ME version/config must be pinned and validated, the completion barrier must be implemented, and the cgroup/acknowledgement branch must pass CI before dispatching the scaling matrix.
+The CPU matrix, candidate workload designs, and analysis policy are recorded. No 1/2/4/8/16 multithreaded mod campaign has been dispatched yet. The current hosted runner only supports genuine 1/2/4 CPU scaling; 8/16 requires larger runners with a verified quota/cpuset. Direct chunk completion, persistence flush, AI action, random-tick transition, and redstone pulse counters still need implementation before those workloads can claim full physical equivalence.

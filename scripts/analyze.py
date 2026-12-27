@@ -7,6 +7,11 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
+try:
+    from .diagnostics import diagnose
+except ImportError:  # direct execution as `python scripts/analyze.py`
+    from diagnostics import diagnose
+
 
 def is_finite_number(value):
     return (
@@ -215,7 +220,7 @@ def _analyze_single(results, baseline):
 
 
 
-def analyze(results, baseline, execution_summary=None, runner_timing=None):
+def analyze(results, baseline, execution_summary=None, runner_timing=None, host_info=None):
     """Analyze each workload independently so unlike scenarios are never pooled."""
     workload_ids = sorted({
         str(item.get("scenario_id") or "unspecified")
@@ -260,6 +265,7 @@ def analyze(results, baseline, execution_summary=None, runner_timing=None):
         report["execution_summary"] = execution_summary
     if runner_timing is not None:
         report["runner_timing"] = runner_timing
+    report["diagnostics"] = diagnose(results, host_info)
     return report
 
 
@@ -284,7 +290,12 @@ def main():
         if args.runner_timing and Path(args.runner_timing).is_file()
         else None
     )
-    report = analyze(results, args.baseline, execution_summary, runner_timing)
+    host_path = Path(args.results) / "host-info.json"
+    host_info = (
+        json.loads(host_path.read_text(encoding="utf-8"))
+        if host_path.is_file() else None
+    )
+    report = analyze(results, args.baseline, execution_summary, runner_timing, host_info)
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     if not report["valid_run_count"]:
