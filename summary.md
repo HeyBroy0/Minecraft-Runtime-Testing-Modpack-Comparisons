@@ -65,7 +65,8 @@ For exact path responsibilities, artifact contents, metric definitions, and work
 | Topic | Canonical reference |
 |---|---|
 | Randomization, pairing, validity, statistics | [Benchmark protocol](docs/benchmark-protocol.md) |
-| Runner drift, cgroup telemetry, main-thread pressure, C2ME/Async/Worldthreader/Fabrolia scaling | [Multithreaded benchmarks](docs/multithreaded-benchmarks.md) |\n| Automated drift/time/autocorrelation/host analysis and false-discovery controls | [Benchmark analysis](docs/benchmark-analysis.md) |
+| Runner drift, cgroup telemetry, main-thread pressure, C2ME/Async/Worldthreader/Fabrolia scaling | [Multithreaded benchmarks](docs/multithreaded-benchmarks.md) |
+| Automated drift/time/autocorrelation/host analysis and false-discovery controls | [Benchmark analysis](docs/benchmark-analysis.md) |
 | Actions billing, per-job limits, graceful stop, partial-run recovery | [GitHub Actions runtime](docs/github-actions-runtime.md) |
 | Workload selector, four scenarios, telemetry, JFR, reliability experiment | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
 | Exact candidate pins and Gluon replacement scope | [Gluon comparison scope](docs/gluon-comparison-scope.md) |
@@ -82,7 +83,7 @@ For exact path responsibilities, artifact contents, metric definitions, and work
 
 Post-hoc inspection of the prior multi-workload logs found that the historical redstone setup failed: every observer placement returned “That position is not loaded.” Those rows measured the tick sprint without the intended redstone circuit. The villager scenario logged 36 successful summons, but its subsequent spread selector matched no entities; the fixed grid of summon coordinates was already populated. The current matrices force-load the redstone placement area, remove the ineffective spread command, and assert setup acknowledgement counts. A new automatic work-equivalence audit is attached to benchmark artifacts.
 
-The standard campaign launcher is `scripts/dispatch-benchmark.py`. Krypton is user-blocked and retained under `excluded_candidates` in `configs/server-build-suite.json`; do not rediscover it as an active candidate. The diagnostic analysis is automatically attached to generated JSON and Markdown report artifacts. The 1/2/4/8/16 thread matrix remains planned and must pass cpuset/quota preflight before launch.  it defaults to a six-block corrected redstone retest. The reliability dispatcher is `scripts/dispatch-reliability-study.py`. Both use the local authenticated GitHub CLI session and do not bypass the approval gate.
+The standard campaign launcher is `scripts/dispatch-benchmark.py`; it defaults to a six-block corrected redstone retest. The reliability dispatcher is `scripts/dispatch-reliability-study.py`. Both use the local authenticated GitHub CLI session and do not bypass the approval gate. Krypton is user-blocked and retained under `excluded_candidates` in `configs/server-build-suite.json`; do not rediscover it as an active candidate. The automated diagnostic analysis is included in this PR, and the 1/2/4/8/16 thread matrix remains planned pending cpuset/quota preflight and direct work counters.
 
 
 1. Complete chunk-generation and corrected redstone campaigns; validate raw observations and work-equivalence before interpretation.

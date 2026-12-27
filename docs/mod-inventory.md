@@ -13,7 +13,8 @@ Before building a dedicated-server archive, classify every item as client-side, 
 | Candidate | Question to answer before testing |
 |---|---|
 | Alternate Current | Does it improve redstone update throughput while preserving circuit behavior? |
-| Async | Separate entity-AI and asynchronous-random-tick cases; how are worker threads used and behavior preserved? |\n| C2ME | Separate cold chunk generation, save/persistence, and warm reload; require per-coordinate completion evidence. |
+| Async | Separate entity-AI and asynchronous-random-tick cases; how are worker threads used and behavior preserved? |
+| C2ME | Separate cold chunk generation, save/persistence, and warm reload; require per-coordinate completion evidence. |
 | Chunky | Separate pregeneration/preparation time from runtime generation and steady-state play. |
 | Gluon | Identify which subsystems it replaces and which standalone 26.3 equivalents exist. |
 | Immersive Optimization; Scalable; Sepals | Establish the exact project, mechanism, workload, loader/version, and changed behavior. |
@@ -29,7 +30,8 @@ Before building a dedicated-server archive, classify every item as client-side, 
 | C2ME OpenCL addon; Noisium Forked | Treat as experimental chunk/noise acceleration; verify exact project and 26.3 support. |
 | Skein | Prior research indicated Forge/NeoForge orientation; verify loader and current target support. |
 | Threadcore | Prior research indicated older Minecraft targets; verify current maintenance and architecture. |
-| Fabrolia | Compare multiple spatially separated islands in one dimension, then repeat a separate cross-dimension/coupling case. |\n| ScalableLux | Lighting-update stress and chunk-generation interaction; treat this as a lighting engine optimization, not a general tick scheduler. |
+| Fabrolia | Compare multiple spatially separated islands in one dimension, then repeat a separate cross-dimension/coupling case. |
+| ScalableLux | Lighting-update stress and chunk-generation interaction; treat this as a lighting engine optimization, not a general tick scheduler. |
 
 ## Priorities recorded in the project context
 

@@ -28,7 +28,8 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric dedicated-
 | Source paths, implementation, metrics, artifacts/data locations, tool choices | [Agent implementation reference](docs/agent-implementation-reference.md) |
 | Scheduling, pairing, statistics, validity | [Benchmark protocol](docs/benchmark-protocol.md) |
 | GitHub Actions limits, timeout budgeting, partial-run preservation | [GitHub Actions runtime](docs/github-actions-runtime.md) |
-| Workloads, telemetry, JFR, reliability design | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |\n| Automated drift, autocorrelation, host resources, and FDR controls | [Benchmark analysis](docs/benchmark-analysis.md) |
+| Workloads, telemetry, JFR, reliability design | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
+| Automated drift, autocorrelation, host resources, and FDR controls | [Benchmark analysis](docs/benchmark-analysis.md) |
 | Start a real benchmark through an AI GitHub integration | [AI workflow access](docs/ai-workflow-access.md) |
 | Human/local GitHub CLI setup or archive workflow | [GitHub-only readiness](docs/github-only-readiness.md) |
 | Approval, scope, or revocation | [Parent/guardian guide](docs/parent-guardian-approval.md) |
@@ -40,7 +41,9 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric dedicated-
 
 ## Agent operating rules
 
-- Krypton is user-blocked due to reported target-modpack compatibility problems. Its pinned identity remains in configs/server-build-suite.json under excluded_candidates; do not schedule or rediscover it unless explicitly re-enabled.\n- The 1/2/4/8/16 thread matrix is a design only. Require cpuset and cgroup CPU quota verification; four-vCPU hosted runners support genuine scaling only through 1/2/4.\n- Code, tests, workflows, and checked-in configs determine implementation truth. Verify the affected sources before changing behavior.
+- Krypton is user-blocked due to reported target-modpack compatibility problems. Its pinned identity remains in configs/server-build-suite.json under excluded_candidates; do not schedule or rediscover it unless explicitly re-enabled.
+- The 1/2/4/8/16 thread matrix is a design only. Require cpuset and cgroup CPU quota verification; four-vCPU hosted runners support genuine scaling only through 1/2/4.
+- Code, tests, workflows, and checked-in configs determine implementation truth. Verify the affected sources before changing behavior.
 - Label facts as implemented, measured, planned, or unverified. A passing CI run is not a Minecraft benchmark.
 - For code changes, inspect affected tests and workflows, run the relevant validation, and report exactly what passed.
 - A dispatch request is a real benchmark, not a dry run. Do not create an ai-dispatch/** branch or request file unless the user explicitly asks to launch a campaign. Never alter or bypass the approval gate.

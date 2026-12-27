@@ -7,7 +7,8 @@ Documentation is task-scoped. Start with [Information.md](../Information.md); op
 | Task | Canonical reference |
 |---|---|
 | Implementation map, source paths, artifacts/data locations, metric semantics, tools | [Agent implementation reference](agent-implementation-reference.md) |
-| Randomization, pairing, validity, statistics, worker controls | [Benchmark protocol](benchmark-protocol.md) |\n| Automated block drift, time trends, autocorrelation, resources, false-discovery policy | [Benchmark analysis](benchmark-analysis.md) |
+| Randomization, pairing, validity, statistics, worker controls | [Benchmark protocol](benchmark-protocol.md) |
+| Automated block drift, time trends, autocorrelation, resources, false-discovery policy | [Benchmark analysis](benchmark-analysis.md) |
 | Runner drift, cgroup telemetry, main-thread pressure, C2ME scaling | [Multithreaded benchmarks](multithreaded-benchmarks.md) |
 | Public Actions quotas, per-job limits, cutoff and artifact recovery | [GitHub Actions runtime](github-actions-runtime.md) |
 | Workload IDs, telemetry, JFR, reliability experiment | [Multi-workload protocol](multi-workload-benchmarks.md) |
