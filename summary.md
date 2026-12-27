@@ -30,12 +30,12 @@ The detailed reports contain per-block changes, per-configuration statistics, wo
 | Fabric pack builder | Implemented for pinned Minecraft 26.3 / Fabric Loader 0.20.1 / Java 25 campaign definitions; generates matched packs and a runtime matrix on the temporary runner. |
 | Server workloads | Four selectable dedicated-server workloads: tick-sprint, entity-ai, redstone-clock, chunk-generation. |
 | Scheduler and runner | Deterministic seeded randomized blocks; one fresh server process/state per observation; sequential execution on one worker. |
-| Server adapter | Startup/readiness, setup and measured commands, log parsing, raw JSON/log output, archive SHA-256 checks, safe extraction, process shutdown. |
+| Server adapter | Startup/readiness, setup acknowledgement counters, required work-count assertions, measured commands, raw JSON/log output, archive SHA-256 checks, safe extraction, process shutdown. |
 | Telemetry | Timing stages, integer TPS and derived MSPT, process-tree CPU/RSS/thread/page-fault/context-switch/I/O counters, persisted-chunk accounting, host fingerprint. |
 | Analysis and reporting | Valid/invalid counts, medians, mean/SD/MAD/range, paired block differences, optional timing estimates, Markdown report. |
 | Profiling | Optional JFR diagnostics; disabled by default for primary comparisons. |
 | Validation | Python compilation, matrix validation, sample scheduling, and unittest suite run by GitHub Actions. |
-| Reliability study | Workflow and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; execution pending. |
+| Reliability study | Workflow, local GitHub CLI dispatcher, artifact collection, and analysis implemented; default design is 3 sprint lengths × 12 blocks × 3 configurations = 108 process runs; execution pending. |
 | Real-client networking | Contract and protocol design only; driver is not bundled or implemented. |
 | Client/integrated/local testing | Future scope; no established renderer or Ryzen measurement runner. |
 
@@ -46,7 +46,7 @@ The detailed reports contain per-block changes, per-configuration statistics, wo
 - Reliability workflow: .github/workflows/reliability-study.yml.
 - Validation workflow: .github/workflows/validate.yml.
 - Campaign output is generated at runtime under results/ and build/server-packs/ on the ephemeral runner. No raw results directory is committed.
-- Actions artifacts retain schedules, raw JSON, logs, host fingerprint, analysis, reports, optional JFR, and build metadata for 90 days. Pack binaries and generated worlds are not uploaded.
+- Actions artifacts retain schedules, raw JSON, logs, host fingerprint, analysis, work-equivalence reports, optional JFR, and build metadata for 90 days. Pack binaries and generated worlds are not uploaded.
 - The pack builder's approval gate requires MCRT_GUARDIAN_EULA_APPROVED=true after a parent/legal guardian has reviewed and approved the current EULA on the minor's behalf. See [the approval guide](docs/parent-guardian-approval.md).
 
 For exact path responsibilities, artifact contents, metric definitions, and workflow behavior, use [Agent implementation reference](docs/agent-implementation-reference.md).
@@ -66,7 +66,12 @@ For exact path responsibilities, artifact contents, metric definitions, and work
 | Current GitHub-only setup and readiness | [GitHub-only readiness](docs/github-only-readiness.md) |
 | Parent/guardian EULA approval and revocation | [Approval guide](docs/parent-guardian-approval.md) |
 
-## Next priorities
+## Workload correctness findings
+
+Post-hoc inspection of the prior multi-workload logs found that the historical redstone setup failed: every observer placement returned “That position is not loaded.” Those rows measured the tick sprint without the intended redstone circuit. The villager scenario logged 36 successful summons, but its subsequent spread selector matched no entities; the fixed grid of summon coordinates was already populated. The current matrices force-load the redstone placement area, remove the ineffective spread command, and assert setup acknowledgement counts. A new automatic work-equivalence audit is attached to benchmark artifacts.
+
+The reliability dispatcher is `scripts/dispatch-reliability-study.py`; it uses the user's local authenticated GitHub CLI session. It does not bypass the approval gate.
+
 
 1. Run the 108-observation reliability study with JFR disabled; inspect uncertainty-versus-cost curves and raw records.
 2. Increase independent randomized blocks and use multiple seeds before making strong workload-specific claims.
