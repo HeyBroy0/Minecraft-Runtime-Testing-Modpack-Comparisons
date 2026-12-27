@@ -150,7 +150,7 @@ class ServerAdapterTests(unittest.TestCase):
             self.assertEqual(result["metrics"]["test_entities_confirmed"], 1)
             self.assertEqual(result["metrics"]["work_checks_passed"], 2)
             self.assertEqual(result["metrics"]["work_checks_total"], 2)
-            self.assertTrue(all(check["passed"] for check in result["metrics"]["work_checks"]))
+            self.assertTrue(all(check["passed"] for check in result["work_checks"]))
             self.assertGreater(result["metrics"]["synthetic_ticks_per_wall_second"], 0)
             self.assertGreater(result["metrics"]["server_process_peak_rss_bytes"], 0)
             self.assertTrue(result["valid"])
