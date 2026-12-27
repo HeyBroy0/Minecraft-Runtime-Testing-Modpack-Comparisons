@@ -10,11 +10,11 @@ The recommended workflow is .github/workflows/build-and-benchmark-server.yml. It
 
 The workflow intentionally runs configurations sequentially in one job; it does not fan them out into separate jobs. A later workflow run can be assigned different runner hardware. Hosted-runner measurements do not represent the target Ryzen laptop and do not prove bare-metal identity across runs.
 
-The build workflow and the reliability-study workflow both require the standing parent/legal-guardian approval variable MCRT_GUARDIAN_EULA_APPROVED=true before checkout, downloads, or Minecraft launch. See [Parent / Guardian Approval](parent-guardian-approval.md).
+All three Minecraft benchmark workflows (the build-based campaign, reliability study, and legacy dedicated-server workflow) require the standing parent/legal-guardian authorization variable `MCRT_GUARDIAN_EULA_APPROVED=true`. Each workflow reads its current value at the start of every run and proceeds only when it is exactly `true`; changing or deleting the variable blocks subsequent runs. This supports repeated runs without per-run reapproval while preserving the live fail-closed check. See [Parent / Guardian Approval](parent-guardian-approval.md).
 
 ## Inputs for the recommended build workflow
 
-1. Confirm the current Minecraft EULA has been reviewed and acceptance approved by a parent or legal guardian on the minor's behalf; the required repository Actions variable must be set to the exact value true. Do not bypass this check.
+1. The parent or legal guardian must review the current [Minecraft EULA](https://www.minecraft.net/en-us/eula) and [Microsoft Services Agreement](https://www.microsoft.com/en-us/servicesagreement), review the Minecraft Usage Guidelines where relevant, and authorize the benchmark activity on the minor's behalf. The repository Actions variable must remain set to the exact value `true`; each run checks it again.
 2. Choose one of the checked-in campaign definitions: configs/server-build-gluon.json or configs/server-build-suite.json.
 3. Select all or a comma-separated subset of the supported workloads, randomized block count, schedule seed, and world seed in the manual workflow.
 4. Keep versions and mod inputs pinned. Before changing a pin, verify exact Minecraft 26.3 + Fabric compatibility, dependencies, runtime side, file identity, and whether the candidate changes simulation behavior.
@@ -24,7 +24,7 @@ The completed build-based campaigns demonstrate the current path. Another campai
 
 ## Legacy archive-based workflow
 
-The manual workflow .github/workflows/benchmark-server.yml remains available for a complete dedicated-server archive supplied in a matrix. This is a separate route from the repository's pack builder.
+The manual workflow .github/workflows/benchmark-server.yml remains available for a complete dedicated-server archive supplied in a matrix. This is a separate route from the repository's pack builder. It is subject to the same live guardian-authorization check before checkout.
 
 Each selected configuration must provide a trusted complete server-pack ZIP or tar archive, including server distribution, mods, configs, and a clean pre-generated world snapshot, with a real SHA-256. The checked-in configs/server-matrix.json and configs/server-matrix-suite.json are templates; placeholder example.invalid URLs and zero hashes are not campaign-ready.
 
@@ -59,7 +59,7 @@ python scripts/dispatch-reliability-study.py \
   --world-seed 20261228
 ```
 
-The utility dispatches the guarded workflow, identifies the newly created run, waits for completion, and downloads artifacts to `benchmark-artifacts/reliability-study/<run-id>/`. It does not request or store a personal access token, and it never changes the repository approval variable. A parent/legal guardian must independently review the EULA and set the required standing approval variable before the workflow can proceed. If the approval gate is unset, the workflow fails closed and the logs explain why.
+The utility dispatches the guarded workflow, identifies the newly created run, waits for completion, and downloads artifacts to `benchmark-artifacts/reliability-study/<run-id>/`. It does not request or store a personal access token, and it never changes the repository approval variable. The workflow itself checks the live `MCRT_GUARDIAN_EULA_APPROVED` value at the start of every run. A current value other than the exact text `true` causes an immediate fail-closed stop.
 
 Use `--scenario entity-ai`, `redstone-clock`, or `chunk-generation` to study another single workload. Do not mix unlike workloads in one precision estimate. For exploratory work, reduce `--repetitions` only to a value at least 3; the recommended default is 12 paired blocks.
 
