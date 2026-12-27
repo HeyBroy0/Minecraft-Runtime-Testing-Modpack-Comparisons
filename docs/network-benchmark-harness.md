@@ -1,68 +1,104 @@
 # Real-client network benchmark harness
 
-## Scope
+## Status and scope
 
-The dedicated-server benchmark measures server-side tick throughput. It does not measure a real client's packet handling, network latency, bandwidth, or client frame pacing. Those must be measured by a separate client-driven campaign. Do not infer network performance from `/tick sprint`.
+This is a separate test class from dedicated-server simulation. The existing dedicated-server adapter measures server process/tick behavior; it does not measure real-client protocol handling, application RTT, packet rates, or client event-loop lag. Do not infer networking performance from `/tick sprint`.
 
-This document defines the harness contract before adding a version-specific client implementation. Minecraft 26.3 protocol compatibility must be verified against the exact client and server artifacts; do not assume a third-party bot library supports this version.
+The current repository does **not** contain a protocol-aware Minecraft client driver or an orchestration adapter that starts and supervises one. `scripts/network_driver_contract.py` validates a driver result JSON payload only; it does not open connections or prove Minecraft login/play behavior. The plan in `configs/network-test-plan.json` is design-only until a pinned, 26.3-compatible client implementation is integrated.
 
-## Experimental topology
+## First campaign: loopback capacity and latency under load
 
-Run one dedicated server and a separate client-driver process on the same Actions worker for each observation. Keep server and client on the same host for repeatability initially, and label this as a loopback/LAN synthetic test—not an internet latency result. A later topology can place the driver on a second controlled host.
+Use one dedicated server and a separate protocol-aware client-driver process on the same standard four-vCPU Actions runner. Label this a **loopback synthetic network load** experiment, not internet latency or geographically distributed network performance.
 
-For each configuration and randomized block:
+Comparison groups:
 
-1. Copy the same clean server/world snapshot and start the selected server pack.
-2. Wait for the server-ready marker, then start the client driver.
-3. Connect a fixed number of clients (default levels should be 1, 5, and 10), with a fixed join ramp and a fixed scripted action sequence.
-4. Warm up for a fixed interval, then collect a fixed measurement interval.
-5. Stop clients cleanly, stop the server, and preserve client/server logs and structured metrics.
-6. Repeat from a clean state; randomize configuration order within each block.
+- Fabric dedicated-server baseline.
+- One network candidate only after its exact Minecraft 26.3/Fabric build, dependencies, configuration, and checksum have been verified. Do not reintroduce user-blocked candidates from the mod inventory.
 
-Keep server configuration, world seed, client version, Java version, driver version, action script, connection count, ramp interval, warm-up duration, measurement duration, and network topology identical across paired configurations.
+Run separate workflows for client-count levels **1, 5, and 10**. For each level, use eight randomized paired blocks with one baseline and one candidate observation per block:
 
-## Client-driver interface
+- 16 observations per client-count workflow.
+- 48 observations total for the three client-count levels.
 
-The client driver is a separate executable/script pinned by version and checksum. The orchestration layer passes these environment variables:
+The workflow partition is intentional: it keeps each run bounded, makes the client-count factor explicit, and avoids mixing client-capacity levels in one headline score.
 
-- `MCRT_SERVER_HOST`, `MCRT_SERVER_PORT`
-- `MCRT_CLIENT_COUNT`, `MCRT_JOIN_RAMP_SECONDS`
-- `MCRT_WARMUP_SECONDS`, `MCRT_MEASURE_SECONDS`
-- `MCRT_ACTION_SCRIPT`, `MCRT_OUTPUT_JSON`
-- `MCRT_RUN_ID`, `MCRT_CONFIG_ID`, `MCRT_BLOCK`, `MCRT_SEED`
+### Fixed parameters per observation
 
-The driver must exit non-zero on protocol errors or unexpected disconnects and write one JSON object to `MCRT_OUTPUT_JSON`. The orchestrator validates that the JSON includes the metrics below and that all numeric values are finite and non-negative. Do not treat a driver that merely opens a TCP socket as a Minecraft client: it must complete the Minecraft login/configuration/play protocol and maintain real player sessions.
+| Parameter | Value |
+|---|---:|
+| Concurrent clients | 1, 5, or 10 |
+| Join ramp | One client every 5 seconds |
+| Join timeout | 60 seconds |
+| Warm-up | 300 seconds |
+| Warm-up sample window | 30 seconds |
+| Stability criterion | 3 consecutive windows, throughput range/median <= 5% |
+| Post-warm-up measurement | 180 seconds |
+| Paired blocks | 8 per client-count level |
+| JFR / packet capture | Disabled for primary timing |
 
-## Required metrics
+Begin warm-up only after every planned client has reached the Minecraft play state. Continue the full five-minute warm-up even if stability is detected early, so first-minute and first-five-minute activity remain comparable. Use the repository's [warm-up protocol](warmup-measurement-protocol.md).
 
-| Metric | Definition |
-|---|---|
-| Successful joins | Clients that reach the in-game play state |
-| Join time | Per-client connect-to-play duration; report median and p95 |
-| RTT | Application-level keepalive/latency samples; report p50, p95, p99, max |
-| Packet rate | Inbound and outbound packets/second, by direction |
-| Bandwidth | Inbound and outbound payload bytes/second, by direction |
-| Disconnects | Count and categorized reason |
-| Client tick / event-loop lag | p50, p95, p99 and max, if exposed by the client runtime |
-| Server MSPT / TPS | Collected independently by the server adapter over the same measurement window |
-| Server CPU and memory | Process-tree CPU-seconds, CPU utilization, peak RSS and thread count |
-| Work completed | Completed scripted actions, movement distance or other deterministic action counters |
+### Deterministic client action mix
 
-RTT must be measured at the application layer (for example, protocol keepalive request/response), not inferred from TCP connect time. Report the sample count and dropped/missing samples alongside every percentile. The client driver should also record per-client distributions so one slow client is not hidden by pooling all samples.
+Every client runs the same timestamped script:
+
+- Repeat a short, deterministic movement path every 10 seconds.
+- Open and close inventory once every 30 seconds.
+- Interact with a fixed test fixture once every 15 seconds.
+
+The driver records expected and completed counts for every action type. The server/world fixture must be reset between observations. The client count, ramp, script, action rate, world snapshot, server pack, driver build, and runtime versions are identical within paired blocks.
+
+## Required driver result contract
+
+Each driver invocation writes exactly one JSON object. Validate it with:
+
+`python scripts/network_driver_contract.py results/network-driver.json --expected-clients 5`
+
+The schema is versioned in `scripts/network_driver_contract.py` and covered by offline unit tests. It requires:
+
+- Every planned client reaches Minecraft play state; no unexpected disconnects.
+- Expected and completed scripted action counts match.
+- Application-level keepalive RTT sample counts and p50/p95/p99/max values, both aggregate and per client.
+- Join-time p50/p95; inbound/outbound packet rates and payload byte rates.
+- Client event-loop lag and client-driver CPU.
+- Server CPU, peak RSS, and independently measured server MSPT percentiles.
+- Finite, non-negative numeric fields and monotonic percentile ordering.
+
+A TCP connection or a socket-only load generator is not a Minecraft client. The driver must implement the exact Minecraft login/configuration/play protocol and maintain actual sessions for the exact 26.3 server/client versions. RTT must come from protocol keepalive request/response samples, not TCP connection duration.
 
 ## Validity and analysis
 
-A paired block is valid only if every configuration reaches the planned client count, completes the same action schedule, and has the required telemetry. Preserve failed observations with explicit reasons; never silently discard a failed connection attempt.
+A paired block is valid only if both configurations reach the planned client count, complete the same action schedule, have no unexpected disconnects, and provide complete server/client telemetry. Preserve invalid attempts and reasons.
 
-Analyze each client-count level independently. Report paired median effects, sample SD, MAD, bootstrap confidence intervals, and per-block values. Treat blocks—not individual packets—as independent repetitions. Packets and RTT samples within a session are autocorrelated and must not be counted as independent experimental repetitions.
+Analyze each client-count level independently. The paired block, not packets, keepalive samples, or individual clients, is the independent statistical unit. Report per-client distributions so one slow client is not hidden by aggregate percentiles.
 
-Use separate campaigns for:
-- **Capacity:** increase simultaneous clients while holding actions and duration fixed.
-- **Latency under load:** hold client count fixed and increase scripted action rate.
-- **Network impairment:** only after the baseline harness is validated, introduce controlled latency/jitter/loss with a documented network emulator. Record the exact impairment profile.
+### Four-vCPU runner limitation
 
-## Instrumentation overhead and limitations
+The server and client driver share the same four-vCPU runner. The driver therefore consumes part of the server's CPU budget. Record client-driver CPU and server CPU separately, plus host cgroup quota/cpuset, throttling, and CPU pressure. Treat this as a controlled loopback load test. Do not claim network-mod gains if driver CPU or host contention changes materially between arms. A later external-driver topology requires a second controlled host and a separate measurement design.
 
-Run the primary network comparison without JFR or packet capture. Packet capture can add overhead and may expose sensitive traffic; use it only in a separate diagnostic campaign with identical capture settings. Start with loopback measurements to validate correctness, then move to a controlled second host before making claims about real network conditions.
+## Later campaigns
 
-The client driver is not yet bundled with this repository. The first implementation must pin a client/protocol implementation known to support Minecraft 26.3, prove a full login and play session, and pass an integration test against the exact built server before any performance campaign is considered valid.
+Keep these distinct from the first capacity campaign:
+
+- **Action-rate sensitivity:** hold client count fixed and vary deterministic action rate.
+- **Network impairment:** only after the protocol driver and baseline comparison are validated, use a documented latency/jitter/loss emulator.
+- **Second-host topology:** place the driver on a separate controlled machine before making claims about LAN/WAN behavior.
+
+Do not add packet capture to primary performance runs. It can add overhead and expose session data; use it only in a separate diagnostic pass with identical capture settings.
+
+## Harness feasibility audit
+
+Current implementation status:
+
+| Capability | Current state |
+|---|---|
+| Dedicated server process lifecycle | Implemented in `adapters/server.py` |
+| Randomized paired-block scheduler | Implemented in `scripts/schedule.py` |
+| Sequential adapter orchestration | Implemented in `scripts/run-schedule.py` |
+| Protocol-aware Minecraft client | Not implemented |
+| Client process lifecycle / join ramp | Not implemented |
+| Application RTT / packet / client event-loop telemetry | Not implemented |
+| Driver JSON schema validator | Implemented; offline unit-tested |
+| End-to-end client/server integration test | Not implemented |
+
+Therefore, the present harness is **not yet able to run a real network-load benchmark**. The contract validator and plan tests establish schema consistency only. A pinned client driver, network adapter, exact-version integration test, and authentication/session strategy must be completed before dispatching a network campaign.
