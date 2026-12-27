@@ -8,7 +8,7 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric dedicated-
 
 **Implemented:** pinned matched-pack builder; four server workloads; fresh process/state per observation; seeded randomized paired blocks; setup/work-count validation; process-tree telemetry; persisted-chunk accounting; paired analysis and reports; optional JFR; local GitHub CLI dispatchers; AI-accessible workflow requests.
 
-**Evidence:** four historical campaigns completed (90 observations). The earlier multi-workload redstone setup failed to place its observers, so those rows are invalid redstone evidence. Corrected setup checks are implemented. Reliability-study run [#52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) is currently in progress; no result is available yet. Latest main-branch validation [#52059615805](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed.
+**Evidence:** four historical campaigns completed (90 observations). The earlier multi-workload redstone setup failed to place its observers, so those rows are invalid redstone evidence. Corrected setup checks are implemented. Reliability-study run [#52058007471](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52058007471) is currently in progress; no result is available yet. Post-dispatch validation [#52059615805](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52059615805) passed.
 
 **Not implemented:** real-client networking, rendering, integrated-server tests, or a local Windows/Ryzen runner. The network harness is a design reference, not a working driver.
 
