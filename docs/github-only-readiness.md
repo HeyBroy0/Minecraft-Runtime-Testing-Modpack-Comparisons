@@ -1,6 +1,6 @@
 # GitHub-only benchmark readiness
 
-**State (2026-12-26):** the GitHub Actions harness, local Fabric pack builder, and synthetic adapter/unit tests are implemented. Four real Minecraft 26.3 three-arm campaigns have completed on GitHub-hosted runners: two tick-sprint campaigns (9/9 valid observations each) and two four-workload campaigns (36/36 valid observations each). See [tick-sprint results](benchmark-results-2026-12-26.md) and [multi-workload results](benchmark-results-2026-12-26-multi-workload.md).
+**State (2026-12-26):** the GitHub Actions harness, local Fabric pack builder, and synthetic adapter/unit tests are implemented. Four real Minecraft 26.3 three-arm campaigns have completed on GitHub-hosted runners: two tick-sprint campaigns (9/9 valid observations each) and two four-workload campaigns (36/36 valid observations each). See [tick-sprint results](../results/benchmark-results-2026-12-26.md) and [multi-workload results](../results/benchmark-results-2026-12-26-multi-workload.md).
 
 The 108-observation tick-count/block-count reliability study is implemented but has not yet been executed. A green validation workflow establishes that code/tests/validation passed; it does not, by itself, prove that Minecraft launched or that a benchmark was measured.
 
