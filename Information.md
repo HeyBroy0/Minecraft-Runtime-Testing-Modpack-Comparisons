@@ -8,11 +8,11 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric **dedicate
 
 **Implemented:** four server workload classes (tick-sprint, entity-AI, redstone-clock, chunk-generation); isolated fresh process/state per observation; randomized paired blocks; setup/work checks; process and cgroup telemetry; paired analysis; optional JFR; local CLI and AI push-request dispatch. Build inputs and exact pins are defined in `configs/`.
 
-**Validated in use:** the hosted-runner pipeline has exercised all four workloads. The redstone setup acknowledgement race has been fixed and the corrected setup smoke test passed. Declared setup checks are not equivalent to direct measurement of physical redstone updates. Historical measurements and their validity notes live in [results](results/README.md).
+**Validated in use:** the hosted-runner pipeline has exercised all four existing workloads. The redstone setup acknowledgement race has been fixed and the corrected setup smoke test passed. Declared setup checks are not equivalent to direct measurement of physical redstone updates. Historical measurements and their validity notes live in [results](results/README.md).
 
-**Current limitations:** direct counters/completion barriers for AI/pathfinding, redstone updates, and timed chunk completion are incomplete. Per-thread CPU attribution and enforced CPU-allocation preflight are not yet complete. Real-client networking, client rendering, integrated-server testing, and local hardware testing are separate future test classes.
+**Current limitations:** direct counters/completion barriers for AI/pathfinding, redstone updates, and timed chunk completion are incomplete. Per-thread CPU attribution and enforced CPU-allocation preflight are not yet complete. The existing adapter does not capture the new warm-up window schema, and there is no protocol-aware real Minecraft client driver. No multithreaded mod-scaling campaign has run.
 
-**Pending changes:** one unmerged review proposal adds automated diagnostics and expanded parallel-mod test designs; it is not yet merged. No multithreaded mod-scaling campaign has run. **Krypton is user-blocked and excluded from active build profiles; its identity remains in `excluded_candidates`.** Historical campaigns are unchanged. See [project status](summary.md) and [design history](docs/design-decisions.md).
+**Current branch additions (not yet merged):** warm-up result analysis and Markdown rendering; design/test schemas for C2ME and Async 1/2/3/4-worker campaigns; dimension/island/lighting workload specifications; and a network client-driver result contract plus loopback-load plan. These additions are not proof of mod runtime correctness or actual network benchmark execution. See [warm-up protocol](docs/warmup-measurement-protocol.md), [parallel workload designs](docs/parallel-workload-designs.md), and [network harness](docs/network-benchmark-harness.md). **Krypton remains user-blocked and excluded from active build profiles.** Historical campaigns are unchanged.
 
 ## Design principles
 
@@ -28,12 +28,13 @@ Build reproducible, workload-specific comparisons of Minecraft Fabric **dedicate
 - **Code, implementation method, tools, metrics, source paths, data/artifact locations:** [agent reference](docs/agent-implementation-reference.md)
 - **Randomization and statistics:** [benchmark protocol](docs/benchmark-protocol.md)
 - **Workload setup, telemetry, and profiling:** [multi-workload protocol](docs/multi-workload-benchmarks.md)
-- **CPU/thread scaling and parallel-mod designs:** [multithreaded protocol](docs/multithreaded-benchmarks.md)
+- **CPU/thread scaling and parallel-mod designs:** [multithreaded protocol](docs/multithreaded-benchmarks.md) · [dimension/region workload designs](docs/parallel-workload-designs.md) · [CPU scaling campaign plan](../configs/cpu-scaling-campaign-plan.json)
+- **Warm-up kinetics and post-warm-up analysis:** [warm-up protocol](docs/warmup-measurement-protocol.md)
 - **Execution limits and partial-run recovery:** [Actions runtime](docs/github-actions-runtime.md)
 - **Campaign dispatch:** [AI integration](docs/ai-workflow-access.md) · [local CLI/manual](docs/github-only-readiness.md)
 - **Approval and candidate scope:** [guardian guide](docs/parent-guardian-approval.md) · [mod inventory](docs/mod-inventory.md) · [comparison scope](docs/gluon-comparison-scope.md)
 - **Measured evidence and detailed progress:** [results](results/README.md) · [project status](summary.md)
-- **Rationale and future test classes:** [design decisions](docs/design-decisions.md) · [network harness](docs/network-benchmark-harness.md) · [future scope](docs/future-testing-scope.md)
+- **Rationale and future test classes:** [design decisions](docs/design-decisions.md) · [network harness](docs/network-benchmark-harness.md) · [network load plan](../configs/network-test-plan.json) · [future scope](docs/future-testing-scope.md)
 
 ## Agent rules
 
