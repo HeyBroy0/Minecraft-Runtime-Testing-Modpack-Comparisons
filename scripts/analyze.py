@@ -26,7 +26,7 @@ def is_finite_number(value):
 def numeric_metrics(item):
     metrics = item.get("metrics")
     if not isinstance(metrics, dict):
-        return {}
+        metrics = {}
     numeric = {name: float(value) for name, value in metrics.items() if is_finite_number(value)}
     # Warm-up-derived values join the ordinary per-run and paired-block analysis.
     numeric.update(derive_warmup_metrics(item.get("warmup")))
