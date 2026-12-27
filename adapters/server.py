@@ -135,8 +135,7 @@ def output_reader(stream, lines, log_path):
 
 
 
-def read_process_snapshot(pid):
-    """Read Linux process counters from procfs; return None where unavailable."""
+def _read_one_process_snapshot(pid, captured_at):
     proc = Path("/proc") / str(pid)
     try:
         raw_stat = (proc / "stat").read_text(encoding="utf-8")
@@ -147,7 +146,8 @@ def read_process_snapshot(pid):
         ticks_per_second = float(os.sysconf("SC_CLK_TCK"))
         page_size = int(os.sysconf("SC_PAGE_SIZE"))
         snapshot = {
-            "captured_monotonic": time.monotonic(),
+            "pid": int(pid),
+            "captured_monotonic": captured_at,
             "cpu_seconds": (int(tail[11]) + int(tail[12])) / ticks_per_second,
             "minor_page_faults": int(tail[7]),
             "major_page_faults": int(tail[9]),
@@ -177,6 +177,53 @@ def read_process_snapshot(pid):
     except (OSError, ValueError):
         pass
     return snapshot
+
+
+def read_process_snapshot(pid):
+    """Aggregate counters for the server process and its live descendants."""
+    captured_at = time.monotonic()
+    pending = [int(pid)]
+    seen = set()
+    rows = []
+    while pending:
+        current_pid = pending.pop()
+        if current_pid in seen:
+            continue
+        seen.add(current_pid)
+        proc = Path("/proc") / str(current_pid)
+        row = _read_one_process_snapshot(current_pid, captured_at)
+        if row is None:
+            continue
+        rows.append(row)
+        try:
+            children = (
+                proc / "task" / str(current_pid) / "children"
+            ).read_text(encoding="ascii").split()
+            pending.extend(int(child) for child in children)
+        except (OSError, ValueError):
+            pass
+
+    if not rows:
+        return None
+    aggregate = {
+        "captured_monotonic": captured_at,
+        "process_count": len(rows),
+    }
+    for field in (
+        "cpu_seconds",
+        "minor_page_faults",
+        "major_page_faults",
+        "voluntary_context_switches",
+        "nonvoluntary_context_switches",
+        "read_bytes",
+        "write_bytes",
+        "rss_bytes",
+        "thread_count",
+    ):
+        values = [row[field] for row in rows if isinstance(row.get(field), (int, float))]
+        if values:
+            aggregate[field] = sum(values)
+    return aggregate
 
 
 class ProcessSampler:
@@ -249,7 +296,12 @@ def add_process_interval_metrics(metrics, prefix, start_snapshot, end_snapshot):
 def count_persisted_region_chunks(root):
     """Count occupied chunk slots in Anvil region-file location tables."""
     root = Path(root)
-    region_files = list(root.rglob("*.mca")) if root.exists() else []
+    # Terrain chunk payloads live in region/; entities/ and poi/ hold separate
+    # indexes for the same coordinates and must not be counted as extra chunks.
+    region_files = [
+        path for path in root.rglob("*.mca")
+        if path.parent.name == "region"
+    ] if root.exists() else []
     if not region_files:
         return None
     total = 0
