@@ -57,7 +57,8 @@ class ServerAdapterTests(unittest.TestCase):
                             "source_metric": "ticks_per_second",
                             "scale": 1000.0
                         }
-                    }
+                    },
+                    "parameters": {"synthetic_ticks": 1000}
                 }]
             }
             matrix_path = root / "matrix.json"
@@ -84,6 +85,10 @@ class ServerAdapterTests(unittest.TestCase):
             self.assertGreaterEqual(result["metrics"]["server_startup_seconds"], 0)
             self.assertGreaterEqual(result["metrics"]["benchmark_measurement_seconds"], 0)
             self.assertGreaterEqual(result["metrics"]["server_process_cpu_seconds"], 0)
+            self.assertIn("benchmark_process_cpu_seconds", result["metrics"])
+            self.assertIn("benchmark_process_minor_page_faults", result["metrics"])
+            self.assertEqual(result["metrics"]["synthetic_ticks_completed"], 1000)
+            self.assertGreater(result["metrics"]["synthetic_ticks_per_wall_second"], 0)
             self.assertGreater(result["metrics"]["server_process_peak_rss_bytes"], 0)
             self.assertTrue(result["valid"])
             self.assertTrue((output / "r0001.server.log").is_file())
