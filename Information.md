@@ -1,49 +1,45 @@
 # AI project brief
 
-Default context: scope, progress, principles, and routing. Read this first; load only the reference needed for the task.
+Default AI context: project scope, status, principles, and task routing. Read this first; load other references only when relevant.
 
-## Scope and current state
+## Scope and status
 
-Build reproducible, workload-specific comparisons of Minecraft Fabric **dedicated-server** performance. Current target: Minecraft 26.3, Fabric Loader 0.20.1, Java 25, ephemeral GitHub Actions runners. Implemented: pinned matched-pack builds; four workloads (tick-sprint, entity-ai, redstone-clock, chunk-generation); isolated fresh server process/state per observation; seeded randomized paired blocks; setup/work checks; process and cgroup telemetry; analysis/reporting; optional JFR; local CLI and AI push-request dispatch.
+Reproducible, workload-specific comparisons of Minecraft Fabric **dedicated-server** performance. Target: Minecraft 26.3, Fabric Loader 0.20.1, Java 25, ephemeral GitHub Actions runners.
 
-**Measured:** reliability study 108/108; 11-configuration tick-sprint, entity-AI, and chunk-generation screens 396/396 each; corrected redstone setup smoke test 99/99. The redstone smoke verifies declared setup/work acknowledgements, **not** pulse/update throughput. Historical redstone rows with unloaded observer positions are invalid. Reports and caveats are indexed in [results](results/README.md).
+**Implemented:** pinned matched-pack builder; tick-sprint, entity-AI, redstone-clock, and chunk-generation workloads; isolated fresh process/state per observation; randomized paired blocks; setup/work checks; process and cgroup telemetry; analysis/reporting; optional JFR; local CLI and AI push-request dispatch.
 
-**Pending on main:** [PR #9](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9) has green validation but remains open. It proposes automated block-aware diagnostics, expanded multithread test designs, and a persistent Krypton exclusion. These changes are not yet on `main`; no multithreaded mod-scaling campaign has run. **Krypton is user-blocked: do not schedule or reintroduce it.** Main's suite config still contains its old pin pending the PR.
+**Measured:** reliability study 108/108; tick-sprint, entity-AI, and chunk-generation screens 396/396 each; corrected redstone setup smoke 99/99. The smoke verifies declared acknowledgements, not redstone pulse throughput. Historical redstone rows with unloaded observers are invalid. See [results](results/README.md).
 
-**Not implemented:** protocol-aware real-client networking, client rendering, integrated-server tests, and local Windows/Ryzen performance testing. The network harness is a design contract, not a working driver.
+**Pending:** [PR #9](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/pull/9) has green CI but is not merged. It proposes automatic diagnostics, expanded worker/candidate test designs, and a persistent Krypton exclusion. No multithreaded mod-scaling campaign has run. **Krypton is user-blocked; never schedule or reintroduce it.** Main's suite config still contains its old pin pending the PR.
+
+**Not implemented:** protocol-aware real-client networking, client rendering, integrated-server tests, and local Windows/Ryzen performance tests. The network harness is a design contract, not a driver.
 
 ## Design principles
 
-1. **Equivalent work:** pin versions, dependencies, configs, world, setup, warm-up, and measurement window; vary only the intended factor.
-2. **Paired randomization:** each arm runs once per block, randomized and sequentially on the same worker. The block is the independent repetition unit.
-3. **Correctness before speed:** validate setup and completed work; never treat omitted work or unverified physical work as a performance gain.
-4. **Evidence over rankings:** retain raw observations, logs, schedules, hashes, host metadata, and invalid reasons. Keep workloads/campaign hosts separate; avoid universal rankings from small samples.
-5. **Honest measurement:** derived display precision is not instrument accuracy; exposure/persistence proxies are not direct game-event counters; profiling can perturb results.
-6. **Safe execution:** pin and verify inputs, use least privilege, and preserve the live fail-closed `MCRT_GUARDIAN_EULA_APPROVED=true` gate. A parent/legal guardian must review the applicable terms and authorize benchmark activity. Never bypass the gate.
+1. **Equivalent work:** pin versions, dependencies, config, world, setup, warm-up, and measurement window; vary only the intended factor.
+2. **Paired randomization:** each arm runs once per randomized block, sequentially on the same worker. The block is the independent unit.
+3. **Correctness first:** verify setup and completed work; unverified work is not evidence of a speedup.
+4. **Preserve evidence:** retain raw observations, logs, schedules, hashes, host metadata, and invalid reasons; keep workloads and campaign hosts separate.
+5. **Interpret honestly:** derived precision is not instrument accuracy; exposure/persistence proxies are not direct event counters; profiling can perturb results.
+6. **Execute safely:** pin/verify inputs and preserve the live fail-closed `MCRT_GUARDIAN_EULA_APPROVED=true` gate. Parent/legal-guardian review and authorization are required. Never bypass the gate.
 
 ## Load by task
 
 | Task | Reference |
 |---|---|
-| Source map, implementation method, tools, metric semantics, artifact/data locations | [Agent implementation reference](docs/agent-implementation-reference.md) |
+| Implementation, tools, metrics, source paths, artifact/data locations | [Agent implementation reference](docs/agent-implementation-reference.md) |
 | Randomization, pairing, validity, statistics | [Benchmark protocol](docs/benchmark-protocol.md) |
-| Workload IDs, execution, telemetry, JFR, reliability design | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
-| CPU/thread scaling, C2ME and other parallel-workload designs | [Multithreaded benchmarks](docs/multithreaded-benchmarks.md) |
-| Actions quotas, timeout budget, partial-run recovery | [GitHub Actions runtime](docs/github-actions-runtime.md) |
-| Dispatch from an AI GitHub integration | [AI workflow access](docs/ai-workflow-access.md) |
-| Local CLI/manual or legacy archive workflow | [GitHub-only readiness](docs/github-only-readiness.md) |
-| Guardian approval, scope, revocation | [Approval guide](docs/parent-guardian-approval.md) |
-| Candidate inventory and exact comparison arms | [Mod inventory](docs/mod-inventory.md), [Gluon scope](docs/gluon-comparison-scope.md) |
-| Interpret measured campaigns | [Results index](results/README.md), then the relevant report |
-| Design rationale and PR provenance | [Design decisions](docs/design-decisions.md) |
-| Networking, local hardware, future test classes | [Network harness](docs/network-benchmark-harness.md), [future scope](docs/future-testing-scope.md) |
-| Detailed status, evidence, and backlog | [summary.md](summary.md) |
-| All documentation routes | [docs index](docs/README.md) |
+| Workloads, telemetry, JFR, reliability design | [Multi-workload protocol](docs/multi-workload-benchmarks.md) |
+| CPU/thread scaling and parallel-mod test designs | [Multithreaded protocol](docs/multithreaded-benchmarks.md) |
+| Actions limits, timeout, partial-run recovery | [Actions runtime](docs/github-actions-runtime.md) |
+| AI integration dispatch / local CLI and manual workflow | [AI workflow access](docs/ai-workflow-access.md), [GitHub-only readiness](docs/github-only-readiness.md) |
+| Approval/revocation; candidate inventory and comparison arms | [Approval](docs/parent-guardian-approval.md), [mod inventory](docs/mod-inventory.md), [Gluon scope](docs/gluon-comparison-scope.md) |
+| Measured results / detailed progress | [Results index](results/README.md), [project summary](summary.md) |
+| Design rationale; networking and future test classes | [Design decisions](docs/design-decisions.md), [network harness](docs/network-benchmark-harness.md), [future scope](docs/future-testing-scope.md) |
 
-## Agent operating rules
+## Agent rules
 
 - Code, tests, workflows, and checked-in configs define implementation truth; verify them before changing behavior.
-- Label claims **implemented**, **measured**, **planned**, or **unverified**. Green CI is not proof of a valid Minecraft benchmark.
-- Inspect affected tests/workflows, run relevant validation, and state exactly what passed.
-- Dispatch is execution, not a dry run. Do not create an `ai-dispatch/**` request branch/file unless the user explicitly asks to launch a campaign.
-- Never bypass the approval gate. Load references lazily; do not read the whole documentation set by default.
+- Label claims **implemented**, **measured**, **planned**, or **unverified**. Green CI does not prove a valid benchmark.
+- Dispatch launches a real campaign. Do not create an `ai-dispatch/**` request unless explicitly asked.
+- Never bypass the approval gate. Do not load every reference by default.
