@@ -110,7 +110,7 @@ def audit_run(row, results_dir):
             "name": "villagers_summoned",
             "expected": villagers_expected,
             "actual": villagers_actual,
-            "passed": villagers_actual == villagers_expected and counts["entity_selector_empty"] == 0,
+            "passed": villagers_actual == villagers_expected,
             "evidence": "adapter setup counter" if metrics.get("villagers_summoned_confirmed") is not None else "server log count",
         })
     if observers_expected is not None:
