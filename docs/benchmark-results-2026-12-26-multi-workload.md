@@ -19,15 +19,15 @@ Both comparisons completed successfully on separate GitHub-hosted runners. Each 
 | Baseline vs Lithium vs Gluon | [52021082895](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021082895) | 36 | 36 | 0 | AMD EPYC 9V74 |
 | Baseline vs server suite vs Gluon | [52021085575](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52021085575) | 36 | 36 | 0 | Intel Xeon Platinum 8573C |
 
-Each workload has nine valid observations per campaign (three configurations × three blocks). Both jobs passed pack building, generated-matrix validation, schedule generation, benchmark execution, timing capture, analysis, report rendering, and artifact upload.
+Each workload has nine adapter-valid observations per campaign (three configurations × three blocks). The adapter's historical validity flag meant the sprint completion metric was captured; it did not verify workload setup. The post-hoc audit above shows that the redstone setup failed in all historical redstone observations, so those rows are not valid redstone-workload evidence.
 
 The two Actions runners had different host CPU models. Therefore, **compare candidates only against their own campaign baseline**. Do not compare absolute MSPT, TPS, CPU, or RSS between the two campaigns.
 
 ## Workloads
 
 1. **tick-sprint** — `/tick sprint 10000` on a clean generated server world.
-2. **entity-ai** — 36 persistent villagers spread over a fixed 24-block radius, followed by the tick sprint.
-3. **redstone-clock** — 12 pairs of opposing observers (24 observers total) form continuously updating observer clocks, followed by the tick sprint.
+2. **entity-ai** — 36 persistent villagers spawned at fixed grid coordinates, followed by a spread command that returned “No entity was found”; the population was present, but that selector command was ineffective.
+3. **redstone-clock** — the 24 observer placements failed because their positions were not loaded; these were tick-sprint-only observations, not completed redstone workloads.
 4. **chunk-generation** — force-load a 15×15 chunk square (225 chunks) around the origin, then perform the tick sprint while those chunks remain loaded. The forceload command is included in the measured command interval.
 
 Each scheduled observation starts a fresh server process and copies its configuration pack/world snapshot. Setup from one run does not leak into the next. The schedule randomizes configuration order within each workload/block and workload order within each block.
