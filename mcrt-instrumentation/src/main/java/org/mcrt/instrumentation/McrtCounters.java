@@ -24,6 +24,8 @@ public final class McrtCounters {
     public static final AtomicLong CHUNKS_UNLOADED = new AtomicLong();
 
     private static final Set<Long> TARGET_CHUNKS = ConcurrentHashMap.newKeySet();
+    private static final Set<Long> TARGET_CHUNKS_LOADED = ConcurrentHashMap.newKeySet();
+    private static final Set<Long> TARGET_CHUNKS_GENERATED = ConcurrentHashMap.newKeySet();
     private static final ConcurrentHashMap<String, AtomicLong> DIMENSION_TICKS = new ConcurrentHashMap<>();
     private static final AtomicInteger DIMENSION_TICKS_IN_FLIGHT = new AtomicInteger();
     private static final AtomicInteger MAX_CONCURRENT_DIMENSION_TICKS = new AtomicInteger();
@@ -58,8 +60,10 @@ public final class McrtCounters {
     public static void recordChunkLoad(ChunkPos pos, boolean generated) {
         if (isTargetChunk(pos)) {
             CHUNKS_LOAD_COMPLETED.incrementAndGet();
+            TARGET_CHUNKS_LOADED.add(pos.pack());
             if (generated) {
                 CHUNKS_GENERATED.incrementAndGet();
+                TARGET_CHUNKS_GENERATED.add(pos.pack());
             }
         }
     }
@@ -130,7 +134,9 @@ public final class McrtCounters {
                 LIGHT_SOURCE_TRANSITIONS.get(),
                 CHUNKS_LOAD_COMPLETED.get(),
                 CHUNKS_GENERATED.get(),
-                CHUNKS_UNLOADED.get()
+                CHUNKS_UNLOADED.get(),
+                TARGET_CHUNKS_LOADED.size(),
+                TARGET_CHUNKS_GENERATED.size()
         );
     }
 
@@ -147,6 +153,8 @@ public final class McrtCounters {
         CHUNKS_LOAD_COMPLETED.set(0);
         CHUNKS_GENERATED.set(0);
         CHUNKS_UNLOADED.set(0);
+        TARGET_CHUNKS_LOADED.clear();
+        TARGET_CHUNKS_GENERATED.clear();
         DIMENSION_TICKS.clear();
         MAX_CONCURRENT_DIMENSION_TICKS.set(0);
     }
@@ -167,7 +175,9 @@ public final class McrtCounters {
             long lightSourceTransitions,
             long chunksLoadCompleted,
             long chunksGenerated,
-            long chunksUnloaded
+            long chunksUnloaded,
+            long uniqueTargetChunksLoaded,
+            long uniqueTargetChunksGenerated
     ) {
     }
 }
