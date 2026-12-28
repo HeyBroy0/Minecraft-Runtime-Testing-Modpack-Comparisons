@@ -13,7 +13,7 @@ public final class McrtInstrumentation implements ModInitializer {
     @Override
     public void onInitialize() {
         ServerTickEvents.END_SERVER_TICK.register(server -> McrtCounters.SERVER_TICKS.incrementAndGet());
-        ServerChunkEvents.CHUNK_LOAD.register((world, chunk) -> McrtCounters.recordChunkLoad(chunk.getPos()));
+        ServerChunkEvents.CHUNK_LOAD.register((world, chunk, generated) -> McrtCounters.recordChunkLoad(chunk.getPos(), generated));
         ServerChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> McrtCounters.recordChunkUnload(chunk.getPos()));
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
