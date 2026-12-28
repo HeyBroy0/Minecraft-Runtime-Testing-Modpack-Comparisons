@@ -8,7 +8,7 @@ EXPECTED_FAMILIES = {"c2me", "async", "worldthreader", "scalablelux"}
 EXPECTED_WORKLOADS = {
     "c2me": {"c2me-cold-generation", "c2me-chunk-loading"},
     "async": {"async-entity-ai", "async-random-ticks"},
-    "worldthreader": {"worldthreader-villager-ai", "worldthreader-block-entities", "worldthreader-random-ticks"},
+    "worldthreader": {"worldthreader-multidimension-entity-block", "worldthreader-fixed-work-models"},
     "scalablelux": {"scalablelux-light-transitions", "scalablelux-lighting-worldgen-interaction"},
 }
 REQUIRED_MEASUREMENTS = {

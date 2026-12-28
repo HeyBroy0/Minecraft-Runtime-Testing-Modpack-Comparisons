@@ -102,14 +102,15 @@ public final class McrtCounters {
                             + delta(before.lightUpdatePositionsCompleted(), after.lightUpdatePositionsCompleted());
             case "c2me-chunk-loading" ->
                     delta(before.chunksLoadCompleted(), after.chunksLoadCompleted());
-            case "async-entity-ai", "worldthreader-villager-ai" ->
+            case "async-entity-ai" ->
                     delta(before.aiDecisions(), after.aiDecisions())
                             + delta(before.pathStepsCompleted(), after.pathStepsCompleted());
-            case "async-random-ticks", "worldthreader-random-ticks" ->
+            case "async-random-ticks" ->
                     delta(before.randomTickTransitions(), after.randomTickTransitions());
-            case "worldthreader-block-entities" ->
-                    delta(before.inventoryTransfersCompleted(), after.inventoryTransfersCompleted())
-                            + delta(before.dimensionTicksCompleted(), after.dimensionTicksCompleted());
+            case "worldthreader-multidimension-entity-block", "worldthreader-fixed-work-models" ->
+                    delta(before.aiDecisions(), after.aiDecisions())
+                            + delta(before.pathStepsCompleted(), after.pathStepsCompleted())
+                            + delta(before.inventoryTransfersCompleted(), after.inventoryTransfersCompleted());
             case "scalablelux-light-transitions" ->
                     delta(before.lightUpdatePositionsCompleted(), after.lightUpdatePositionsCompleted());
             default -> throw new IllegalArgumentException("unsupported MCRT workload: " + workload);

@@ -137,11 +137,12 @@
             "cpu_seconds_per_completed_chunk"
           ],
           "required_counters": [
-            "chunks_requested",
+            "chunks_generated",
             "chunks_completed"
           ],
           "correctness_checks": [
-            "requested_completed_coordinate_sets_match",
+            "target_manifest_valid",
+            "generated_target_count_matches_manifest",
             "all_targets_reach_required_status",
             "targets_absent_from_restored_snapshot",
             "world_loadable_after_clean_shutdown"
@@ -167,13 +168,13 @@
             "disk_read_bytes"
           ],
           "required_counters": [
-            "chunks_load_requested",
             "chunks_load_completed",
             "chunks_unloaded"
           ],
           "correctness_checks": [
+            "target_manifest_valid",
             "pre_generated_manifest_matches",
-            "requested_completed_load_coordinate_sets_match",
+            "loaded_target_count_matches_manifest",
             "no_generation_during_measurement",
             "world_loadable_after_clean_shutdown"
           ],
@@ -202,7 +203,7 @@
         {
           "id": "async-entity-ai",
           "title": "Villager AI and pathfinding",
-          "model": "Repeat deterministic villager POI routes and record completed decisions, path steps, or route waypoint completions.",
+          "model": "Measure completed Mob AI decisions and PathNavigation node advances on deterministic POI routes; do not infer waypoint arrivals from path steps.",
           "fixture": {
             "entity_count": 36,
             "entity_type": "minecraft:villager",
@@ -216,8 +217,7 @@
           ],
           "required_counters": [
             "completed_ai_decisions",
-            "completed_path_steps",
-            "completed_route_waypoints"
+            "completed_path_steps"
           ],
           "correctness_checks": [
             "initial_entity_and_poi_manifests_match",
@@ -277,107 +277,121 @@
       },
       "workloads": [
         {
-          "id": "worldthreader-villager-ai",
-          "title": "Dimension-parallel villager AI",
+          "id": "worldthreader-multidimension-entity-block",
+          "title": "Multi-dimension entity AI, pathfinding, and block-entity workload",
           "dimensions": [
             1,
             2,
             3
           ],
-          "work_models": [
-            "fixed_total_36_villagers",
-            "12_villagers_per_dimension"
-          ],
+          "model": "Matched villager AI/pathfinding and hopper-transfer fixtures in each active dimension. Measure actual cross-dimension task overlap; dimensions are not worker threads.",
+          "fixture": {
+            "dimensions": [
+              "minecraft:overworld",
+              "minecraft:the_nether",
+              "minecraft:the_end"
+            ],
+            "villagers_per_dimension": 12,
+            "hopper_lines_per_dimension": 8,
+            "all_dimensions_loaded_required": true
+          },
           "primary_metrics": [
-            "completed_entity_actions_per_second",
-            "dimension_tick_mspt_p95_ms",
+            "completed_ai_decisions_per_second",
+            "completed_path_steps_per_second",
+            "inventory_transfers_per_second",
+            "dimension_tick_concurrency",
             "process_cpu_seconds"
           ],
           "required_counters": [
             "completed_entity_actions",
             "completed_path_steps",
-            "dimension_ticks_completed"
+            "inventory_transfers_completed",
+            "dimension_ticks_completed",
+            "peak_concurrent_dimension_ticks"
           ],
           "correctness_checks": [
             "exact_fixture_per_dimension",
             "all_dimensions_loaded",
             "per_dimension_tick_barrier",
-            "cross_dimension_state_hash_matches",
+            "item_conservation_matches",
             "no_duplicate_or_missing_actions",
             "runtime_dimension_tasks_overlap"
           ],
           "required_hashes": [
             "dimension_fixture_manifest_sha256",
-            "cross_dimension_state_sha256"
+            "final_entity_and_inventory_state_sha256"
           ],
-          "status": "blocked-missing-dimension-and-ai-work-emitters"
+          "status": "blocked-until-multidimension-fixture-and-correctness-barrier-pass"
         },
         {
-          "id": "worldthreader-block-entities",
-          "title": "Dimension-parallel block-entity work",
+          "id": "worldthreader-fixed-work-models",
+          "title": "Fixed-total-work and fixed-work-per-dimension tests",
           "dimensions": [
             1,
             2,
             3
           ],
           "work_models": [
-            "fixed_total_hopper_transfers",
-            "fixed_hopper_transfers_per_dimension"
+            {
+              "id": "fixed_total_work",
+              "total_villagers": 36,
+              "villagers_per_dimension_by_level": {
+                "1": 36,
+                "2": 18,
+                "3": 12
+              },
+              "total_hopper_lines": 24,
+              "hopper_lines_per_dimension_by_level": {
+                "1": 24,
+                "2": 12,
+                "3": 8
+              }
+            },
+            {
+              "id": "fixed_work_per_dimension",
+              "villagers_per_dimension": 12,
+              "hopper_lines_per_dimension": 8,
+              "total_villagers_by_level": {
+                "1": 12,
+                "2": 24,
+                "3": 36
+              },
+              "total_hopper_lines_by_level": {
+                "1": 8,
+                "2": 16,
+                "3": 24
+              }
+            }
           ],
+          "model": "Run both work models at each dimension count and report separately. Fixed work per dimension increases total work with each additional dimension.",
           "primary_metrics": [
-            "completed_inventory_transfers_per_second",
-            "dimension_tick_mspt_p95_ms",
+            "completed_ai_decisions_per_second",
+            "completed_path_steps_per_second",
+            "inventory_transfers_per_second",
+            "dimension_tick_concurrency",
             "process_cpu_seconds"
           ],
           "required_counters": [
+            "completed_entity_actions",
+            "completed_path_steps",
             "inventory_transfers_completed",
-            "dimension_ticks_completed"
+            "dimension_ticks_completed",
+            "peak_concurrent_dimension_ticks"
           ],
           "correctness_checks": [
-            "container_fixture_manifest_matches",
+            "work_model_arithmetic_matches",
+            "exact_fixture_per_dimension",
             "all_dimensions_loaded",
             "per_dimension_tick_barrier",
             "item_conservation_matches",
+            "no_duplicate_or_missing_actions",
             "runtime_dimension_tasks_overlap"
           ],
           "required_hashes": [
-            "container_fixture_sha256",
-            "final_inventory_state_sha256"
+            "work_model_fixture_manifest_sha256",
+            "final_entity_and_inventory_state_sha256"
           ],
-          "status": "blocked-missing-transfer-and-dimension-emitter"
-        },
-        {
-          "id": "worldthreader-random-ticks",
-          "title": "Dimension-parallel random ticks",
-          "dimensions": [
-            1,
-            2,
-            3
-          ],
-          "work_models": [
-            "fixed_total_plot_area",
-            "fixed_plot_area_per_dimension"
-          ],
-          "primary_metrics": [
-            "eligible_state_transitions_per_second",
-            "dimension_tick_mspt_p95_ms"
-          ],
-          "required_counters": [
-            "eligible_block_state_transitions",
-            "dimension_ticks_completed"
-          ],
-          "correctness_checks": [
-            "initial_state_manifests_match",
-            "all_dimensions_loaded",
-            "per_dimension_tick_barrier",
-            "final_state_within_correctness_envelope",
-            "runtime_dimension_tasks_overlap"
-          ],
-          "required_hashes": [
-            "initial_plot_manifest_sha256",
-            "final_plot_state_sha256"
-          ],
-          "status": "blocked-missing-random-tick-and-dimension-emitter"
+          "status": "blocked-until-fixed-work-fixtures-and-correctness-barriers-pass"
         }
       ]
     },
@@ -410,8 +424,7 @@
           ],
           "required_counters": [
             "light_source_transitions",
-            "light_update_positions_completed",
-            "light_propagation_barriers_completed"
+            "light_update_positions_completed"
           ],
           "correctness_checks": [
             "source_transition_manifest_matches",

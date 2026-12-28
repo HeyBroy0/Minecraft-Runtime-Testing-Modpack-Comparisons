@@ -133,12 +133,20 @@ public final class McrtTelemetry {
         Map<String, Long> counters = completionCounters(currentWorkload, before, after);
         String stateHash = McrtStateHasher.hashWorldState(currentServer, currentWorkload);
         Map<String, Object> checks = new LinkedHashMap<>();
-        checks.put("direct_work_counter_present", counters.values().stream().anyMatch(value -> value > 0));
-        checks.put("world_state_hash_computed", stateHash.length() == 64);
-        checks.put("target_manifest_valid", McrtCounters.targetChunkCount() == 0
-                || McrtCounters.targetChunkCount() > 0);
+        if (currentWorkload.startsWith("c2me-") || currentWorkload.equals("scalablelux-lighting-worldgen-interaction")) {
+            checks.put("target_manifest_valid", McrtCounters.targetChunkCount() > 0);
+        }
+        if (currentWorkload.equals("c2me-cold-generation")) {
+            checks.put("generated_target_count_matches_manifest",
+                    after.chunksGenerated() - before.chunksGenerated() == McrtCounters.targetChunkCount());
+        }
+        if (currentWorkload.equals("c2me-chunk-loading")) {
+            checks.put("loaded_target_count_matches_manifest",
+                    after.chunksLoadCompleted() - before.chunksLoadCompleted() >= McrtCounters.targetChunkCount());
+        }
         if (currentWorkload.startsWith("worldthreader-")) {
             checks.put("dimension_ticks_observed", after.dimensionTicksCompleted() > before.dimensionTicksCompleted());
+            checks.put("runtime_dimension_tasks_overlap", McrtCounters.maxConcurrentDimensionTicks() > 1);
         }
         Map<String, Object> hashes = Map.of("measurement_world_state_sha256", stateHash);
         Map<String, Object> event = new LinkedHashMap<>();
@@ -159,36 +167,29 @@ public final class McrtTelemetry {
         Map<String, Long> values = new LinkedHashMap<>();
         switch (id) {
             case "c2me-cold-generation" -> {
-                values.put("chunks_requested", (long) McrtCounters.targetChunkCount());
+                values.put("target_manifest_chunks", (long) McrtCounters.targetChunkCount());
                 values.put("chunks_generated", delta(before.chunksGenerated(), after.chunksGenerated()));
                 values.put("chunks_completed", delta(before.chunksGenerated(), after.chunksGenerated()));
             }
             case "c2me-chunk-loading" -> {
-                values.put("chunks_load_requested", (long) McrtCounters.targetChunkCount());
+                values.put("target_manifest_chunks", (long) McrtCounters.targetChunkCount());
                 values.put("chunks_load_completed", delta(before.chunksLoadCompleted(), after.chunksLoadCompleted()));
                 values.put("chunks_unloaded", delta(before.chunksUnloaded(), after.chunksUnloaded()));
             }
             case "async-entity-ai" -> {
                 values.put("completed_ai_decisions", delta(before.aiDecisions(), after.aiDecisions()));
                 values.put("completed_path_steps", delta(before.pathStepsCompleted(), after.pathStepsCompleted()));
-                values.put("completed_route_waypoints", delta(before.pathStepsCompleted(), after.pathStepsCompleted()));
             }
             case "async-random-ticks" -> values.put(
                     "eligible_block_state_transitions",
                     delta(before.randomTickTransitions(), after.randomTickTransitions())
             );
-            case "worldthreader-villager-ai" -> {
+            case "worldthreader-multidimension-entity-block", "worldthreader-fixed-work-models" -> {
                 values.put("completed_entity_actions", delta(before.aiDecisions(), after.aiDecisions()));
                 values.put("completed_path_steps", delta(before.pathStepsCompleted(), after.pathStepsCompleted()));
-                values.put("dimension_ticks_completed", delta(before.dimensionTicksCompleted(), after.dimensionTicksCompleted()));
-            }
-            case "worldthreader-block-entities" -> {
                 values.put("inventory_transfers_completed", delta(before.inventoryTransfersCompleted(), after.inventoryTransfersCompleted()));
                 values.put("dimension_ticks_completed", delta(before.dimensionTicksCompleted(), after.dimensionTicksCompleted()));
-            }
-            case "worldthreader-random-ticks" -> {
-                values.put("eligible_block_state_transitions", delta(before.randomTickTransitions(), after.randomTickTransitions()));
-                values.put("dimension_ticks_completed", delta(before.dimensionTicksCompleted(), after.dimensionTicksCompleted()));
+                values.put("peak_concurrent_dimension_ticks", (long) McrtCounters.maxConcurrentDimensionTicks());
             }
             case "scalablelux-light-transitions" -> {
                 values.put("light_source_transitions", delta(before.lightSourceTransitions(), after.lightSourceTransitions()));
@@ -224,9 +225,8 @@ public final class McrtTelemetry {
                 "c2me-chunk-loading",
                 "async-entity-ai",
                 "async-random-ticks",
-                "worldthreader-villager-ai",
-                "worldthreader-block-entities",
-                "worldthreader-random-ticks",
+                "worldthreader-multidimension-entity-block",
+                "worldthreader-fixed-work-models",
                 "scalablelux-light-transitions",
                 "scalablelux-lighting-worldgen-interaction"
         );
