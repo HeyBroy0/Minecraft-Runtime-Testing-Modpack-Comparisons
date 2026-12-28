@@ -234,7 +234,7 @@ def bootstrap_world(server_root, log_path, timeout_seconds):
                 line = lines.get(timeout=0.25)
                 tail.append(line)
                 tail = tail[-80:]
-                if re.search(r"Done \\(", line, re.IGNORECASE):
+                if re.search(r"Done \(", line, re.IGNORECASE):
                     ready = True
                     break
                 continue
@@ -251,12 +251,12 @@ def bootstrap_world(server_root, log_path, timeout_seconds):
                 tail = tail[-80:]
                 raise RuntimeError(
                     f"Fabric server exited during first boot (exit {process.returncode}). "
-                    "Last server log lines:\\n" + "\\n".join(tail[-50:])
+                    "Last server log lines:\n" + "\n".join(tail[-50:])
                 )
         if not ready:
             raise TimeoutError(
                 f"Fabric server did not reach the readiness line within {timeout_seconds}s. "
-                + "\\n".join(tail[-40:])
+                + "\n".join(tail[-40:])
             )
         process.stdin.write("save-all flush\n")
         process.stdin.flush()
