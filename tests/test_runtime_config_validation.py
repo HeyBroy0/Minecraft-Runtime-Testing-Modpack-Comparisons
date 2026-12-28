@@ -62,7 +62,7 @@ class RuntimeConfigurationValidationTests(unittest.TestCase):
         }
         errors = validate_runtime_overlay(overlay, "c2me.worker5")
         self.assertTrue(any("safe relative path" in error for error in errors))
-        self.assertTrue(any("one of 1, 2, 3, or 4" in error for error in errors))
+        self.assertTrue(any("one of 1, 2, 3, 4, 8, or 12" in error for error in errors))
 
     def test_runtime_metadata_pins_jvm_and_minecraft_versions(self):
         self.assertEqual(validate_runtime_requirements({
