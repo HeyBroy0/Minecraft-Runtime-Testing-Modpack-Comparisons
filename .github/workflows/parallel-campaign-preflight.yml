@@ -1,0 +1,86 @@
+name: Validate parallel mod campaign readiness
+
+on:
+  push:
+    branches:
+      - work/mod-parallel-campaigns
+    paths:
+      - "configs/parallel-mod-campaign-plan.json"
+      - "configs/cpu-scaling-campaign-plan.json"
+      - "configs/runtime-overlays/**"
+      - "scripts/validate_parallel_campaign_plan.py"
+      - "scripts/validate_modpack_lock.py"
+      - "tests/**"
+      - ".github/workflows/parallel-campaign-preflight.yml"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "configs/parallel-mod-campaign-plan.json"
+      - "configs/cpu-scaling-campaign-plan.json"
+      - "configs/runtime-overlays/**"
+      - "scripts/validate_parallel_campaign_plan.py"
+      - "scripts/validate_modpack_lock.py"
+      - "tests/**"
+      - ".github/workflows/parallel-campaign-preflight.yml"
+  workflow_dispatch:
+    inputs:
+      campaign:
+        description: Campaign family to validate
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - c2me
+          - async
+          - worldthreader
+          - scalablelux
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out campaign definitions
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned Python runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile harness and validate existing CPU overlays
+        run: |
+          python -m compileall -q scripts adapters tests
+          python scripts/validate_campaign_plan.py configs/cpu-scaling-campaign-plan.json --repository-root .
+      - name: Validate requested parallel campaign family
+        run: |
+          mkdir -p results
+          python scripts/validate_parallel_campaign_plan.py \
+            configs/parallel-mod-campaign-plan.json \
+            --campaign "${{ inputs.campaign || 'all' }}" \
+            --output results/parallel-campaign-preflight.json
+      - name: Validate full-pack lock when supplied
+        shell: bash
+        run: |
+          if [[ -f configs/full-modpack-lock.json ]]; then
+            python scripts/validate_modpack_lock.py configs/full-modpack-lock.json
+          else
+            echo "Full-modpack compatibility remains blocked: configs/full-modpack-lock.json is not present."
+          fi
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Upload campaign preflight artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parallel-campaign-preflight-${{ github.run_id }}
+          path: |
+            results/parallel-campaign-preflight.json
+            configs/parallel-mod-campaign-plan.json
+            configs/cpu-scaling-campaign-plan.json
+          if-no-files-found: warn
+          retention-days: 90

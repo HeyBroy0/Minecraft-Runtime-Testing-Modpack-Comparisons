@@ -50,6 +50,19 @@ class CpuScalingCampaignPlanTests(unittest.TestCase):
         self.assertEqual(warmup["window_seconds"], 30)
         self.assertEqual(warmup["post_warmup_measurement_seconds"], 120)
 
+    def test_extended_runner_profiles_separate_worker_count_from_vcpu_allocation(self):
+        profiles = PLAN["runner_profiles"]
+        self.assertEqual(profiles["4-vcpu"]["worker_counts"], [1, 2, 3, 4])
+        self.assertEqual(profiles["8-vcpu"]["worker_counts"], [1, 2, 4, 8])
+        self.assertEqual(profiles["16-vcpu"]["worker_counts"], [1, 2, 4, 8, 12])
+        self.assertIn("not a 12-vCPU", profiles["16-vcpu"]["interpretation"])
+
+    def test_all_worker_overlay_templates_include_extended_sizes(self):
+        for group in PLAN["runtime_overlay_specs"].values():
+            self.assertEqual(set(group) - {"modrinth_version_id"}, {"1", "2", "3", "4", "8", "12"})
+            for workers in (8, 12):
+                self.assertEqual(group[str(workers)]["worker_count"], workers)
+
 
 if __name__ == "__main__":
     unittest.main()

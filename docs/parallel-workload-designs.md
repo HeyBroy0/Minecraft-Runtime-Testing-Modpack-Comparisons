@@ -74,3 +74,8 @@ Use eight randomized paired blocks per workload model. The block is the independ
 ## Validation boundary
 
 The new JSON workload definitions are checked for factor levels, fixed-total arithmetic, fixed-per-domain arithmetic, runner limits, block count, and explicit compatibility status. These checks validate design consistency only. They do not prove that a mod loads, that region/dimension workers overlap, or that game-level work counters pass. Those require the mod artifacts, runtime config/commands, fixture builder, adapter instrumentation, and an integration test on the exact server pack.
+
+
+## Consolidated parallel campaign plan
+
+The follow-on branch adds [parallel-mod-campaign-plan.json](../configs/parallel-mod-campaign-plan.json), which defines vanilla-versus-candidate workloads for C2ME generation/loading, Async entity AI/random ticks, Worldthreader dimension workloads, and ScalableLux light updates. The plan remains non-executable until exact-version emitters, fixture builders, correctness barriers, and live smoke tests pass.

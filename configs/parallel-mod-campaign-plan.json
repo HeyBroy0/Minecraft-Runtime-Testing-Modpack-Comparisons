@@ -1,0 +1,482 @@
+{
+  "schema_version": 1,
+  "minecraft_version": "26.3",
+  "loader": "fabric",
+  "java_major": 25,
+  "status": "defined-not-executable",
+  "execution_ready": false,
+  "execution_blockers": [
+    "Exact-version in-server emitters for direct work counters, per-window MSPT distributions, queue telemetry, completion barriers, and correctness hashes are missing.",
+    "Candidate mods, worker overlays, fixtures, and telemetry have not passed live smoke tests on disposable Minecraft 26.3 servers.",
+    "JAR identities and expected checksums must be independently verified and frozen in build manifests before confirmatory campaigns.",
+    "A versioned full-modpack lock is not present; docs/mod-inventory.md is a names-only inventory.",
+    "Any future workflow that downloads or launches Minecraft must positively check the live parent/legal-guardian EULA authorization before doing so."
+  ],
+  "runner_profiles": {
+    "4-vcpu": {
+      "runner_label": "ubuntu-24.04",
+      "vcpus": 4,
+      "mod_worker_counts": [
+        1,
+        2,
+        4
+      ],
+      "status": "standard-runner-profile"
+    },
+    "8-vcpu": {
+      "runner_label": "mcrt-ubuntu-24.04-8core",
+      "vcpus": 8,
+      "mod_worker_counts": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "status": "requires-configured-larger-runner-label"
+    },
+    "16-vcpu": {
+      "runner_label": "mcrt-ubuntu-24.04-16core",
+      "vcpus": 16,
+      "mod_worker_counts": [
+        1,
+        2,
+        4,
+        8,
+        12
+      ],
+      "status": "requires-configured-larger-runner-label",
+      "note": "12 mod-pool workers on 16 available vCPUs; not a 12-vCPU runner."
+    }
+  },
+  "experimental_design": {
+    "paired_blocks_per_workload": 8,
+    "fresh_server_process_per_observation": true,
+    "randomized_arm_order_within_block": true,
+    "same_runner_profile_within_block": true,
+    "independent_unit": "randomized paired block",
+    "comparison": "vanilla Fabric baseline versus one isolated candidate; do not pool unlike workloads"
+  },
+  "warmup": {
+    "duration_seconds": 300,
+    "windows": 10,
+    "window_seconds": 30,
+    "stable_consecutive_windows": 3,
+    "throughput_tolerance_fraction": 0.05,
+    "queue_must_not_grow_when_available": true,
+    "jit_compilation_plateau": {
+      "required_when_supported": true,
+      "bean": "java.lang.management.CompilationMXBean",
+      "max_compilation_time_delta_ms_per_30s_window": 30,
+      "unsupported_behavior": "record unavailable; do not claim the JIT gate passed"
+    },
+    "post_warmup_measurement_seconds": 120,
+    "setup_excluded_from_warmup": true
+  },
+  "required_measurements": [
+    "completed_work_per_30s_window",
+    "completed_work_per_second",
+    "mspt_mean_ms",
+    "mspt_p50_ms",
+    "mspt_p95_ms",
+    "mspt_p99_ms",
+    "mspt_sample_count",
+    "tick_measurement_source",
+    "time_to_steady_state_seconds",
+    "jit_compilation_time_ms_and_availability",
+    "active_workers_and_queue_depth",
+    "per_thread_cpu_seconds_by_name_and_pool",
+    "server_process_cpu_seconds",
+    "cpu_quota_cores",
+    "effective_cpuset_count",
+    "process_affinity_count",
+    "cpu_throttled_periods_and_time",
+    "cpu_pressure",
+    "rss_sampled_peak_bytes",
+    "memory_current_and_limit",
+    "gc_pause_events_and_total",
+    "allocation_rate_or_explicitly_unavailable",
+    "disk_read_and_write_bytes_for_chunk_io",
+    "world_and_fixture_sha256",
+    "runtime_mod_ids_versions_and_jar_sha256"
+  ],
+  "metric_semantics": {
+    "mspt": "Use server tick execution-duration samples, never TPS reciprocals or nominal tick periods.",
+    "chunk_generation": "Primary outcome is completed chunks per second and CPU seconds per completed chunk; MSPT is a secondary impact metric.",
+    "chunk_loading": "Use an identical pre-generated snapshot and measure load/deserialization separately from generation.",
+    "random_ticks": "Count verified eligible block-state transitions, not merely block exposure or random-tick settings.",
+    "entity_ai": "Count completed AI decisions, path steps, or route waypoints; summon acknowledgements are setup checks only.",
+    "lighting": "Count completed light-update work and verify final light-field equivalence; generic chunk generation is not a lighting proxy.",
+    "threads": "A configured mod worker pool is not total JVM thread count or OS CPU allocation."
+  },
+  "campaign_families": [
+    {
+      "id": "c2me",
+      "display_name": "C2ME versus vanilla",
+      "candidate": {
+        "mod_id": "c2me-base",
+        "name": "C2ME",
+        "project_id": "VSNURh3q",
+        "version_id": "JlCCrfKD",
+        "version": "0.4.2-alpha.0.134+26.3",
+        "pool_setting": "globalExecutorParallelism",
+        "worker_counts_from_runner_profile": true
+      },
+      "workloads": [
+        {
+          "id": "c2me-cold-generation",
+          "title": "Cold fresh-chunk generation",
+          "model": "Generate a fixed manifest of previously absent target coordinates from a restored seeded snapshot.",
+          "fixture": {
+            "chunks": 225,
+            "grid": "15x15",
+            "target_status": "pinned completed generation status",
+            "must_be_absent_from_snapshot": true
+          },
+          "primary_metrics": [
+            "chunks_completed_per_second",
+            "cpu_seconds_per_completed_chunk"
+          ],
+          "required_counters": [
+            "chunks_requested",
+            "chunks_completed"
+          ],
+          "correctness_checks": [
+            "requested_completed_coordinate_sets_match",
+            "all_targets_reach_required_status",
+            "targets_absent_from_restored_snapshot",
+            "world_loadable_after_clean_shutdown"
+          ],
+          "required_hashes": [
+            "generation_manifest_sha256",
+            "final_world_state_sha256"
+          ],
+          "status": "blocked-missing-generation-emitter-and-completion-barrier"
+        },
+        {
+          "id": "c2me-chunk-loading",
+          "title": "Pre-generated chunk load/unload throughput",
+          "model": "Pre-generate a fixed region during untimed setup, flush and stop cleanly, then measure loading/deserialization without generating new coordinates.",
+          "fixture": {
+            "chunks": 400,
+            "region_manifest_sha256_required": true,
+            "pre_generated_snapshot_sha256_required": true
+          },
+          "primary_metrics": [
+            "chunks_loaded_per_second",
+            "cpu_seconds_per_loaded_chunk",
+            "disk_read_bytes"
+          ],
+          "required_counters": [
+            "chunks_load_requested",
+            "chunks_load_completed",
+            "chunks_unloaded"
+          ],
+          "correctness_checks": [
+            "pre_generated_manifest_matches",
+            "requested_completed_load_coordinate_sets_match",
+            "no_generation_during_measurement",
+            "world_loadable_after_clean_shutdown"
+          ],
+          "required_hashes": [
+            "source_world_snapshot_sha256",
+            "loaded_coordinate_manifest_sha256"
+          ],
+          "status": "blocked-missing-load-emitter-and-fixture"
+        }
+      ]
+    },
+    {
+      "id": "async",
+      "display_name": "Async versus vanilla",
+      "candidate": {
+        "mod_id": "async",
+        "name": "Async",
+        "project_id": "vEC2jm6I",
+        "version_id": "5tXWKEUf",
+        "version": "0.2.6-hotfix+alpha-26.3",
+        "pool_setting": "maxThreads",
+        "worker_counts_from_runner_profile": true,
+        "experimental_features_isolated": true
+      },
+      "workloads": [
+        {
+          "id": "async-entity-ai",
+          "title": "Villager AI and pathfinding",
+          "model": "Repeat deterministic villager POI routes and record completed decisions, path steps, or route waypoint completions.",
+          "fixture": {
+            "entity_count": 36,
+            "entity_type": "minecraft:villager",
+            "layout": "fixed 6x6 grid",
+            "poi_manifest_required": true
+          },
+          "primary_metrics": [
+            "completed_ai_decisions_per_second",
+            "completed_path_steps_per_second",
+            "mspt_p95_ms"
+          ],
+          "required_counters": [
+            "completed_ai_decisions",
+            "completed_path_steps",
+            "completed_route_waypoints"
+          ],
+          "correctness_checks": [
+            "initial_entity_and_poi_manifests_match",
+            "no_duplicate_or_missing_actions",
+            "final_entity_state_matches_reference_envelope",
+            "effective_worker_count_matches_request"
+          ],
+          "required_hashes": [
+            "initial_entity_state_sha256",
+            "final_entity_state_sha256"
+          ],
+          "status": "blocked-missing-ai-action-emitter-and-deterministic-route-fixture"
+        },
+        {
+          "id": "async-random-ticks",
+          "title": "Random-tick state transitions",
+          "model": "Use a fixed-seed crop/block-state plot and count eligible state transitions, not merely exposed blocks.",
+          "fixture": {
+            "area": "16x16 eligible-block plot",
+            "random_tick_speed": 3,
+            "initial_state_manifest_required": true,
+            "reset_each_observation": true
+          },
+          "primary_metrics": [
+            "eligible_state_transitions_per_second",
+            "mspt_p95_ms"
+          ],
+          "required_counters": [
+            "eligible_block_state_transitions"
+          ],
+          "correctness_checks": [
+            "initial_state_manifest_matches",
+            "random_tick_speed_and_seed_match",
+            "final_state_within_correctness_envelope",
+            "plot_reset_confirmed",
+            "effective_worker_count_matches_request"
+          ],
+          "required_hashes": [
+            "initial_state_sha256",
+            "final_state_sha256"
+          ],
+          "status": "blocked-missing-random-tick-transition-emitter"
+        }
+      ]
+    },
+    {
+      "id": "worldthreader",
+      "display_name": "Worldthreader versus vanilla",
+      "candidate": {
+        "mod_id": "worldthreader",
+        "name": "Worldthreader",
+        "project_id": "LwH5rYyd",
+        "version_id": "hqEvFrrM",
+        "version": "3.2.0 Fabric for Minecraft 26.3",
+        "concurrency_factor": "concurrently_ticking_dimensions",
+        "note": "Do not invent a worker setting; verify actual dimension-task overlap."
+      },
+      "workloads": [
+        {
+          "id": "worldthreader-villager-ai",
+          "title": "Dimension-parallel villager AI",
+          "dimensions": [
+            1,
+            2,
+            3
+          ],
+          "work_models": [
+            "fixed_total_36_villagers",
+            "12_villagers_per_dimension"
+          ],
+          "primary_metrics": [
+            "completed_entity_actions_per_second",
+            "dimension_tick_mspt_p95_ms",
+            "process_cpu_seconds"
+          ],
+          "required_counters": [
+            "completed_entity_actions",
+            "completed_path_steps",
+            "dimension_ticks_completed"
+          ],
+          "correctness_checks": [
+            "exact_fixture_per_dimension",
+            "all_dimensions_loaded",
+            "per_dimension_tick_barrier",
+            "cross_dimension_state_hash_matches",
+            "no_duplicate_or_missing_actions",
+            "runtime_dimension_tasks_overlap"
+          ],
+          "required_hashes": [
+            "dimension_fixture_manifest_sha256",
+            "cross_dimension_state_sha256"
+          ],
+          "status": "blocked-missing-dimension-and-ai-work-emitters"
+        },
+        {
+          "id": "worldthreader-block-entities",
+          "title": "Dimension-parallel block-entity work",
+          "dimensions": [
+            1,
+            2,
+            3
+          ],
+          "work_models": [
+            "fixed_total_hopper_transfers",
+            "fixed_hopper_transfers_per_dimension"
+          ],
+          "primary_metrics": [
+            "completed_inventory_transfers_per_second",
+            "dimension_tick_mspt_p95_ms",
+            "process_cpu_seconds"
+          ],
+          "required_counters": [
+            "inventory_transfers_completed",
+            "dimension_ticks_completed"
+          ],
+          "correctness_checks": [
+            "container_fixture_manifest_matches",
+            "all_dimensions_loaded",
+            "per_dimension_tick_barrier",
+            "item_conservation_matches",
+            "runtime_dimension_tasks_overlap"
+          ],
+          "required_hashes": [
+            "container_fixture_sha256",
+            "final_inventory_state_sha256"
+          ],
+          "status": "blocked-missing-transfer-and-dimension-emitter"
+        },
+        {
+          "id": "worldthreader-random-ticks",
+          "title": "Dimension-parallel random ticks",
+          "dimensions": [
+            1,
+            2,
+            3
+          ],
+          "work_models": [
+            "fixed_total_plot_area",
+            "fixed_plot_area_per_dimension"
+          ],
+          "primary_metrics": [
+            "eligible_state_transitions_per_second",
+            "dimension_tick_mspt_p95_ms"
+          ],
+          "required_counters": [
+            "eligible_block_state_transitions",
+            "dimension_ticks_completed"
+          ],
+          "correctness_checks": [
+            "initial_state_manifests_match",
+            "all_dimensions_loaded",
+            "per_dimension_tick_barrier",
+            "final_state_within_correctness_envelope",
+            "runtime_dimension_tasks_overlap"
+          ],
+          "required_hashes": [
+            "initial_plot_manifest_sha256",
+            "final_plot_state_sha256"
+          ],
+          "status": "blocked-missing-random-tick-and-dimension-emitter"
+        }
+      ]
+    },
+    {
+      "id": "scalablelux",
+      "display_name": "ScalableLux versus vanilla",
+      "candidate": {
+        "mod_id": "scalablelux",
+        "name": "ScalableLux",
+        "project_id": "Ps1zyz6x",
+        "version_id": "Rk0njkTn",
+        "version": "0.3.0-alpha.0.7+26.3",
+        "concurrency_factor": "light_update_tasks",
+        "note": "Do not assume a configurable worker-count knob; measure actual light-update task utilization."
+      },
+      "workloads": [
+        {
+          "id": "scalablelux-light-transitions",
+          "title": "Controlled light-update propagation",
+          "model": "Repeat deterministic source-block changes across a fixed loaded volume and wait for lighting propagation to converge.",
+          "fixture": {
+            "independent_regions": 4,
+            "source_transitions_per_cycle": 128,
+            "sky_and_block_light_separated": true
+          },
+          "primary_metrics": [
+            "light_update_positions_completed_per_second",
+            "cpu_seconds_per_light_position",
+            "mspt_p95_ms"
+          ],
+          "required_counters": [
+            "light_source_transitions",
+            "light_update_positions_completed",
+            "light_propagation_barriers_completed"
+          ],
+          "correctness_checks": [
+            "source_transition_manifest_matches",
+            "light_propagation_quiescent_at_barrier",
+            "final_light_field_matches_vanilla_reference",
+            "no_missing_or_duplicate_updates"
+          ],
+          "required_hashes": [
+            "source_transition_manifest_sha256",
+            "final_light_field_sha256"
+          ],
+          "status": "blocked-missing-light-engine-emitter-and-convergence-barrier"
+        },
+        {
+          "id": "scalablelux-lighting-worldgen-interaction",
+          "title": "Lighting cost during fresh chunk generation",
+          "model": "Separate interaction experiment; report chunk generation and lighting work independently.",
+          "fixture": {
+            "fresh_chunk_manifest_required": true,
+            "light_workload_manifest_required": true
+          },
+          "primary_metrics": [
+            "chunks_completed_per_second",
+            "light_update_positions_completed_per_second",
+            "mspt_p95_ms"
+          ],
+          "required_counters": [
+            "chunks_completed",
+            "light_update_positions_completed"
+          ],
+          "correctness_checks": [
+            "chunk_completion_barrier_passed",
+            "light_propagation_quiescent_at_barrier",
+            "final_world_and_light_state_matches_reference"
+          ],
+          "required_hashes": [
+            "chunk_manifest_sha256",
+            "light_field_sha256"
+          ],
+          "status": "blocked-missing-generation-and-light-engine-emitters"
+        }
+      ]
+    }
+  ],
+  "full_modpack_compatibility": {
+    "status": "blocked-no-versioned-pack-lock",
+    "required_lock_file": "configs/full-modpack-lock.json",
+    "required_fields": [
+      "minecraft_version",
+      "loader",
+      "loader_version",
+      "java_major",
+      "source_pack_sha256",
+      "mods[].mod_id",
+      "mods[].version",
+      "mods[].sha256",
+      "mods[].side"
+    ],
+    "tests_when_available": [
+      "manifest completeness",
+      "exact JAR/hash verification",
+      "dedicated-server startup smoke",
+      "client launch smoke",
+      "candidate-mod interaction smoke"
+    ],
+    "note": "docs/mod-inventory.md is a name-only inventory, not an executable pack manifest."
+  }
+}

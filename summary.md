@@ -44,3 +44,8 @@ Additional constraints: the network driver's keepalive figure is a same-host sym
 - Decision and PR history: [design decisions](docs/design-decisions.md)
 
 Raw per-run JSON/logs, generated schedules, build manifests, and host metadata remain in GitHub Actions artifacts. Curated reports are committed under results/; generated packs and worlds are not uploaded.
+
+
+## Follow-on branch: parallel mod campaigns
+
+Branch `work/mod-parallel-campaigns` adds 8/12 worker overlay support, explicit 4/8/16-vCPU worker profiles, and a machine-readable plan for C2ME generation/loading, Async AI/random ticks, Worldthreader dimensions, and ScalableLux lighting. It also adds a validation-only preflight workflow and a full-modpack lock schema. **The campaign plan remains blocked:** exact game-side work emitters/correctness barriers and live server smoke tests are not implemented, and the current mod inventory is not a versioned full-pack lock. The preflight workflow does not launch Minecraft or produce performance numbers.

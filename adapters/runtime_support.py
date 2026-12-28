@@ -119,8 +119,8 @@ def apply_runtime_overlay(server_root, overlay):
     missing = [name for name in required if name not in overlay]
     if missing:
         raise ValueError(f"runtime overlay is missing fields: {', '.join(missing)}")
-    if type(overlay["worker_count"]) is not int or overlay["worker_count"] not in (1, 2, 3, 4):
-        raise ValueError("runtime overlay worker_count must be one of 1, 2, 3, or 4")
+    if type(overlay["worker_count"]) is not int or overlay["worker_count"] not in (1, 2, 3, 4, 8, 12):
+        raise ValueError("runtime overlay worker_count must be one of 1, 2, 3, 4, 8, or 12")
     if not isinstance(overlay["settings"], dict) or not overlay["settings"]:
         raise ValueError("runtime overlay settings must be a non-empty object")
     if overlay.get("worker_setting") not in overlay["settings"]:

@@ -62,7 +62,7 @@ class RuntimeConfigurationValidationTests(unittest.TestCase):
         }
         errors = validate_runtime_overlay(overlay, "c2me.worker5")
         self.assertTrue(any("safe relative path" in error for error in errors))
-        self.assertTrue(any("one of 1, 2, 3, or 4" in error for error in errors))
+        self.assertTrue(any("one of 1, 2, 3, 4, 8, or 12" in error for error in errors))
 
     def test_runtime_metadata_pins_jvm_and_minecraft_versions(self):
         self.assertEqual(validate_runtime_requirements({
@@ -135,6 +135,20 @@ class RuntimeConfigurationValidationTests(unittest.TestCase):
             "require_per_thread_cpu": True,
             "required_thread_pools": ["c2me-base"],
         }, "chunk-generation"), [])
+
+    def test_accepts_extended_worker_pool_sizes(self):
+        for workers in (8, 12):
+            overlay = {
+                "mod_id": "c2me-base",
+                "expected_version": "0.4.2-alpha.0.134+26.3",
+                "config_path": "config/c2me.toml",
+                "worker_count": workers,
+                "worker_setting": "globalExecutorParallelism",
+                "settings": {"globalExecutorParallelism": workers},
+                "worker_verification_regex": r"Global Executor Parallelism: (?P<workers>\\d+) configured,",
+                "worker_thread_prefix": "c2me-worker-",
+            }
+            self.assertEqual(validate_runtime_overlay(overlay, f"c2me.worker{workers}"), [])
 
 
 if __name__ == "__main__":

@@ -329,6 +329,34 @@
           "globalExecutorParallelism": 4
         }
       },
+      "8": {
+        "mod_id": "c2me-base",
+        "expected_version": "0.4.2-alpha.0.134+26.3",
+        "config_path": "config/c2me.toml",
+        "worker_setting": "globalExecutorParallelism",
+        "worker_verification_regex": "Global Executor Parallelism: (?P<workers>\\d+) configured,",
+        "worker_thread_prefix": "c2me-worker-",
+        "worker_count": 8,
+        "overlay_file": "configs/runtime-overlays/c2me/workers-8.toml",
+        "settings": {
+          "version": 3,
+          "globalExecutorParallelism": 8
+        }
+      },
+      "12": {
+        "mod_id": "c2me-base",
+        "expected_version": "0.4.2-alpha.0.134+26.3",
+        "config_path": "config/c2me.toml",
+        "worker_setting": "globalExecutorParallelism",
+        "worker_verification_regex": "Global Executor Parallelism: (?P<workers>\\d+) configured,",
+        "worker_thread_prefix": "c2me-worker-",
+        "worker_count": 12,
+        "overlay_file": "configs/runtime-overlays/c2me/workers-12.toml",
+        "settings": {
+          "version": 3,
+          "globalExecutorParallelism": 12
+        }
+      },
       "modrinth_version_id": "JlCCrfKD"
     },
     "async-entity-ai": {
@@ -391,6 +419,38 @@
         "overlay_file": "configs/runtime-overlays/async/entity-ai-workers-4.toml",
         "settings": {
           "maxThreads": 4,
+          "disabled": false,
+          "enableAsyncSpawn": false,
+          "enableAsyncRandomTicks": false
+        }
+      },
+      "8": {
+        "mod_id": "async",
+        "expected_version": "0.2.6-hotfix+alpha-26.3",
+        "config_path": "config/async.toml",
+        "worker_setting": "maxThreads",
+        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
+        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
+        "worker_count": 8,
+        "overlay_file": "configs/runtime-overlays/async/entity-ai-workers-8.toml",
+        "settings": {
+          "maxThreads": 8,
+          "disabled": false,
+          "enableAsyncSpawn": false,
+          "enableAsyncRandomTicks": false
+        }
+      },
+      "12": {
+        "mod_id": "async",
+        "expected_version": "0.2.6-hotfix+alpha-26.3",
+        "config_path": "config/async.toml",
+        "worker_setting": "maxThreads",
+        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
+        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
+        "worker_count": 12,
+        "overlay_file": "configs/runtime-overlays/async/entity-ai-workers-12.toml",
+        "settings": {
+          "maxThreads": 12,
           "disabled": false,
           "enableAsyncSpawn": false,
           "enableAsyncRandomTicks": false
@@ -463,6 +523,38 @@
           "enableAsyncRandomTicks": true
         }
       },
+      "8": {
+        "mod_id": "async",
+        "expected_version": "0.2.6-hotfix+alpha-26.3",
+        "config_path": "config/async.toml",
+        "worker_setting": "maxThreads",
+        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
+        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
+        "worker_count": 8,
+        "overlay_file": "configs/runtime-overlays/async/random-ticks-workers-8.toml",
+        "settings": {
+          "maxThreads": 8,
+          "disabled": false,
+          "enableAsyncSpawn": false,
+          "enableAsyncRandomTicks": true
+        }
+      },
+      "12": {
+        "mod_id": "async",
+        "expected_version": "0.2.6-hotfix+alpha-26.3",
+        "config_path": "config/async.toml",
+        "worker_setting": "maxThreads",
+        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
+        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
+        "worker_count": 12,
+        "overlay_file": "configs/runtime-overlays/async/random-ticks-workers-12.toml",
+        "settings": {
+          "maxThreads": 12,
+          "disabled": false,
+          "enableAsyncSpawn": false,
+          "enableAsyncRandomTicks": true
+        }
+      },
       "modrinth_version_id": "5tXWKEUf"
     }
   },
@@ -497,5 +589,43 @@
     "status_rpc": "minecraft:server/status",
     "loopback_only": true,
     "status": "adapter gate implemented; pack build integration added"
+  },
+  "runner_profiles": {
+    "4-vcpu": {
+      "runner_label": "ubuntu-24.04",
+      "vcpus": 4,
+      "worker_counts": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "interpretation": "Default CPU-backed worker scaling profile."
+    },
+    "8-vcpu": {
+      "runner_label": "mcrt-ubuntu-24.04-8core",
+      "vcpus": 8,
+      "worker_counts": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "requires_runner_label_configuration": true,
+      "interpretation": "Requires a configured eight-vCPU larger runner."
+    },
+    "16-vcpu": {
+      "runner_label": "mcrt-ubuntu-24.04-16core",
+      "vcpus": 16,
+      "worker_counts": [
+        1,
+        2,
+        4,
+        8,
+        12
+      ],
+      "requires_runner_label_configuration": true,
+      "interpretation": "12 mod-pool workers on 16 available vCPUs; not a 12-vCPU runner."
+    }
   }
 }
