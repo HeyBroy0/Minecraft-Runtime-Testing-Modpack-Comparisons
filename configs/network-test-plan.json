@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "native Minecraft 26.3 client implementation added using MCProtocolLib; CI compile, Carpet acknowledgement smoke test, and same-interval server metric handoff remain outstanding",
+  "status": "native Minecraft 26.3 client compiles and implements player-loaded completion, server-acknowledged actions, and pinned Carpet bridge; isolated live-server smoke and same-window server metrics sidecar remain outstanding",
   "topology": "dedicated server and protocol-aware client driver on the same four-vCPU Actions runner; loopback-only synthetic networking",
   "client_levels": [
     1,
@@ -41,7 +41,8 @@
     {
       "id": "block_interaction",
       "schedule": "activate a known, loaded interactive fixture every 15 seconds",
-      "required_counter": "block_interactions_completed"
+      "required_counter": "block_interactions_completed",
+      "fixture": "single shared lever at the configured coordinates; lever toggles repeatably without a button cooldown"
     }
   ],
   "required_metrics": [
@@ -91,7 +92,7 @@
   "minimum_rtt_samples_per_client": 10,
   "driver_status": "native-protocol-client-implementation-added-pending-ci-and-isolated-server-smoke-test",
   "driver_blockers": [
-    "Compile and smoke-test the driver against the published MCProtocolLib 26.3-4 artifact on Java 25",
+    "The pinned Carpet 26.3 jar and isolated offline-mode server profile still need to be provisioned for a disposable loopback smoke test; the normal performance comparison packs intentionally remain unchanged.",
     "Load the pinned Carpet 26.3 acknowledgement app and verify movement, hotbar and block-interaction callbacks in a disposable loopback server",
     "Connect server CPU, peak RSS and MSPT p50/p95 observations from the exact same measurement interval instead of manually supplied metrics",
     "Run the full 1-, 5- and 10-client paired campaign after the isolated server smoke test",
@@ -113,7 +114,11 @@
       "telemetry",
       "graceful_shutdown"
     ],
-    "rtt_source": "vanilla Minecraft KeepAlive timestamp echoed by the server; derive a loopback-only symmetric RTT estimate from the server wall-clock timestamp delta",
-    "forbidden_substitute": "TCP connection-only load generator"
+    "rtt_source": "vanilla Minecraft 26.3 monotonic KeepAlive send timestamp echoed by the server; derive a loopback-only symmetric RTT estimate in the shared host monotonic clock domain",
+    "forbidden_substitute": "TCP connection-only load generator",
+    "required_login_packets": [
+      "ServerboundClientInformationPacket",
+      "ServerboundPlayerLoadedPacket"
+    ]
   }
 }

@@ -28,6 +28,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundSystemChatPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerPositionPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundAcceptTeleportationPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundPlayerLoadedPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundMovePlayerPosRotPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundSetCarriedItemPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundUseItemOnPacket;
@@ -385,6 +386,7 @@ public final class Main {
         private final CountDownLatch playReady = new CountDownLatch(1);
         private final AtomicBoolean loginSeen = new AtomicBoolean();
         private final AtomicBoolean positionSeen = new AtomicBoolean();
+        private final AtomicBoolean playerLoadedSent = new AtomicBoolean();
         private final AtomicBoolean plannedShutdown = new AtomicBoolean();
         private final AtomicInteger unexpectedDisconnects = new AtomicInteger();
         private final AtomicInteger packetsIn = new AtomicInteger();
@@ -616,6 +618,11 @@ public final class Main {
             }
             if (packet instanceof ClientboundPlayerPositionPacket position) {
                 acknowledgeTeleport(session, position);
+                // Minecraft 26.3 uses this packet to tell the server that the
+                // client is ready to begin simulating its player entity.
+                if (playerLoadedSent.compareAndSet(false, true)) {
+                    session.send(ServerboundPlayerLoadedPacket.INSTANCE);
+                }
                 positionSeen.set(true);
                 signalReady();
                 return;

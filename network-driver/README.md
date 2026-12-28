@@ -16,22 +16,26 @@ The shaded JAR is written to `network-driver/target/minecraft-network-driver-0.1
 
 ## Isolated server setup
 
-Use a disposable Minecraft 26.3 Fabric dedicated server that is **bound to loopback** and configured with `online-mode=false` for synthetic offline identities. Do not expose that server to a LAN or the public internet. The driver itself rejects any destination that resolves to a non-loopback IP address.
+Use a disposable Minecraft 26.3 Fabric dedicated server bound to loopback with `server-ip=127.0.0.1` and `online-mode=false` for synthetic offline identities. Do not expose that offline-mode server to a LAN or the public internet. The driver itself rejects any destination that resolves to a non-loopback IP address. Keep this isolated network-smoke server separate from the performance-comparison packs.
 
-Install Carpet 26.3 and copy `network-driver/mcrt_telemetry.sc` into the world's `scripts/` folder. Load it from the server console before starting clients:
+Install the pinned Carpet 26.3 Fabric release and copy `network-driver/mcrt_telemetry.sc` into the world's `scripts/` folder. The release pin is Modrinth project `TQTTVgYE`, version `yt9oDFOj` (version number `26.3`; Maven coordinate `maven.modrinth:TQTTVgYE:yt9oDFOj`). It declares Minecraft 26.3 and Fabric compatibility. Do not substitute another Carpet build for this smoke test; use the [pinned Carpet 26.3 release](https://modrinth.com/mod/carpet/version/26.3).
+
+
+
+Load the script from the server console before starting clients:
 
 ```
 script load mcrt_telemetry
 ```
 
-The script emits per-player acknowledgements only after Carpet observes a server-side entity movement, selected hotbar slot change, or successful block activation. A block interaction requires a loaded, interactive fixture block at the coordinates passed to the driver. For example, on an otherwise clear disposable test area, create a floor-mounted stone button:
+The script emits per-player acknowledgements only after Carpet observes a server-side entity movement, selected hotbar slot change, or successful block activation. A block interaction requires a loaded, interactive fixture block at the coordinates passed to the driver. For example, on an otherwise clear disposable test area, create a floor-mounted lever:
 
 ```
 setblock 0 63 1 minecraft:stone
-setblock 0 64 1 minecraft:stone_button[face=floor,facing=north]
+setblock 0 64 1 minecraft:lever[face=floor,facing=north,powered=false]
 ```
 
-The default interaction coordinates are `0 64 1`. Keep the fixture loaded and unobstructed for the full observation. If using different coordinates, pass them explicitly.
+The default interaction coordinates are `0 64 1`. A lever is used rather than a button because it toggles repeatedly without a button's pressed-state cooldown; all synthetic clients may share the same fixture. Keep it loaded and within normal interaction reach for the full observation. If using different coordinates, pass them explicitly.
 
 ## Run
 
@@ -51,8 +55,8 @@ Supported client levels are 1, 5, and 10. The client completes the Minecraft off
 
 ### RTT interpretation
 
-Minecraft's vanilla keepalive ID is the server's wall-clock send timestamp. Since both JVMs share the same runner clock, the client derives one-way elapsed time from that timestamp and doubles it as a symmetric-path RTT estimate. This is a loopback estimate, not an independently timed client-initiated round trip and not a measure of internet latency. The method and limitation are emitted in the result JSON.
+Minecraft 26.3's vanilla keepalive ID is a monotonic send timestamp. Since the server and client JVMs run on the same host, the driver uses the shared monotonic clock domain to estimate one-way elapsed time, then doubles it as a symmetric-path loopback RTT estimate. This is not an independently timed client-initiated round trip and is not a measure of internet latency. The method and limitation are emitted in the result JSON.
 
 ### Remaining integration gate
 
-The driver, protocol library pin, and Carpet acknowledgement script are now present. A valid campaign still requires (1) CI compilation against the published MCProtocolLib artifact, (2) an isolated real-server smoke test of all three acknowledgement callbacks, and (3) server CPU, peak RSS, and MSPT percentiles collected during exactly the same 180-second interval. Do not mark the campaign complete until those gates pass.
+The driver, protocol library pin, Carpet acknowledgement script, and Player Loaded login packet are present. CI compilation and the Python regression suite pass. A valid campaign still requires (1) provisioning the pinned Carpet 26.3 jar and an isolated offline-mode server, (2) a real-server smoke test of the login handshake and all three acknowledgement callbacks, and (3) server CPU, peak RSS, and MSPT percentiles collected during exactly the same 180-second interval. Do not mark the campaign complete until those gates pass.
