@@ -148,6 +148,7 @@ public final class McrtTelemetry {
         event.put("correctness_checks", checks);
         event.put("reference_hashes", hashes);
         emit(event);
+        System.out.println("MCRT_BENCHMARK_COMPLETE:1");
     }
 
     private static Map<String, Long> completionCounters(
@@ -159,7 +160,8 @@ public final class McrtTelemetry {
         switch (id) {
             case "c2me-cold-generation" -> {
                 values.put("chunks_requested", (long) McrtCounters.targetChunkCount());
-                values.put("chunks_completed", delta(before.chunksLoadCompleted(), after.chunksLoadCompleted()));
+                values.put("chunks_generated", delta(before.chunksGenerated(), after.chunksGenerated()));
+                values.put("chunks_completed", delta(before.chunksGenerated(), after.chunksGenerated()));
             }
             case "c2me-chunk-loading" -> {
                 values.put("chunks_load_requested", (long) McrtCounters.targetChunkCount());
@@ -194,7 +196,7 @@ public final class McrtTelemetry {
                 values.put("light_propagation_barriers_completed", delta(before.lightUpdatePositionsCompleted(), after.lightUpdatePositionsCompleted()));
             }
             case "scalablelux-lighting-worldgen-interaction" -> {
-                values.put("chunks_completed", delta(before.chunksLoadCompleted(), after.chunksLoadCompleted()));
+                values.put("chunks_generated", delta(before.chunksGenerated(), after.chunksGenerated()));
                 values.put("light_update_positions_completed", delta(before.lightUpdatePositionsCompleted(), after.lightUpdatePositionsCompleted()));
             }
             default -> throw new IllegalArgumentException("unsupported MCRT workload: " + id);
