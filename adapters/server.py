@@ -857,7 +857,24 @@ def main():
             runtime_warmup_process_start = read_process_snapshot(process.pid)
             runtime_warmup_cgroup_start = read_cgroup_snapshot(process.pid)
             runtime_warmup_started_monotonic = time.monotonic()
-            for command in runtime_telemetry_spec["warmup_commands"]:
+            warmup_commands = runtime_telemetry_spec.get("warmup_commands")
+            workload_commands = runtime_telemetry_spec.get("warmup_workload_commands")
+            if (
+                not isinstance(warmup_commands, list) or not warmup_commands
+                or any(not isinstance(command, str) or not command.strip() for command in warmup_commands)
+            ):
+                raise ValueError("runtime telemetry requires non-empty warmup_commands")
+            if (
+                not isinstance(workload_commands, list) or not workload_commands
+                or any(not isinstance(command, str) or not command.strip() for command in workload_commands)
+            ):
+                raise ValueError(
+                    "runtime telemetry requires warmup_workload_commands so representative work runs during all 300 warm-up seconds"
+                )
+            for command in warmup_commands:
+                process.stdin.write(command + "\n")
+                process.stdin.flush()
+            for command in workload_commands:
                 process.stdin.write(command + "\n")
                 process.stdin.flush()
 
@@ -906,8 +923,12 @@ def main():
                 raise RuntimeError(
                     f"warm-up telemetry completed too early ({runtime_warmup_wall_seconds:.2f}s)"
                 )
-            if len(effective_worker_counts) != 1:
-                raise RuntimeError("runtime telemetry requires exactly one verified worker pool")
+            if effective_worker_counts and len(effective_worker_counts) != 1:
+                raise RuntimeError("runtime telemetry accepts exactly one verified worker pool per candidate")
+            if not effective_worker_counts and not runtime_telemetry_spec.get("concurrency_factor"):
+                raise RuntimeError(
+                    "runtime telemetry requires one verified worker pool or an explicit non-worker concurrency_factor"
+                )
             runtime_config_event = {
                 "schema_version": 1,
                 "event_type": "runtime_config",
@@ -942,6 +963,11 @@ def main():
         )
         benchmark_started_monotonic = time.monotonic()
         benchmark_started = benchmark_started_monotonic
+        if runtime_telemetry_spec is not None:
+            # The in-server telemetry clock must begin the post-warm-up interval
+            # before the measured workload is triggered.
+            process.stdin.write(runtime_telemetry_spec.get("post_warmup_command", "/mcrt post") + "\n")
+            process.stdin.flush()
         for command in benchmark_commands:
             process.stdin.write(command + "\n")
             process.stdin.flush()
