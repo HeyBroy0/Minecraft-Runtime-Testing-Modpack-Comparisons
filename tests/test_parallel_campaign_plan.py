@@ -22,6 +22,7 @@ class ParallelCampaignPlanTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in families["worldthreader"]["workloads"]},
                          {"worldthreader-multidimension-entity-block", "worldthreader-fixed-work-models"})
         self.assertEqual(sum(len(family["workloads"]) for family in families.values()), 8)
+        self.assertEqual(sum(len(family["workloads"]) for family in families.values()), 8)
         self.assertEqual({row["id"] for row in families["scalablelux"]["workloads"]},
                          {"scalablelux-light-transitions", "scalablelux-lighting-worldgen-interaction"})
 

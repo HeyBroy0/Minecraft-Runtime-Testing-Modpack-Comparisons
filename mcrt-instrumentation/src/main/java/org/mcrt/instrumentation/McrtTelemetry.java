@@ -216,6 +216,9 @@ public final class McrtTelemetry {
         event.put("reference_hashes", hashes);
         emit(event);
         System.out.println("MCRT_BENCHMARK_COMPLETE:1");
+        workload = null;
+        server = null;
+        activeTask = null;
     }
 
     private static Map<String, Long> completionCounters(
