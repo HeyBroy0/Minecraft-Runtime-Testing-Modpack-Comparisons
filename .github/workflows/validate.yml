@@ -38,6 +38,11 @@ jobs:
           cache-dependency-path: network-driver/pom.xml
       - name: Compile and package the native Minecraft 26.3 protocol client
         run: mvn --batch-mode --no-transfer-progress -f network-driver/pom.xml package
+      - name: Set up Gradle for Minecraft instrumentation
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compile and package Minecraft 26.3 instrumentation mod
+        run: gradle --no-daemon -p mcrt-instrumentation clean build
+
       - name: Generate sample schedule
         run: |
           python scripts/schedule.py \
