@@ -18,6 +18,8 @@ The shaded JAR is written to `network-driver/target/minecraft-network-driver-0.1
 
 Use a disposable Minecraft 26.3 Fabric dedicated server bound to loopback with `server-ip=127.0.0.1` and `online-mode=false` for synthetic offline identities. Do not expose that offline-mode server to a LAN or the public internet. The driver itself rejects any destination that resolves to a non-loopback IP address. Keep this isolated network-smoke server separate from the performance-comparison packs.
 
+For the 10-client level, set `max-players=10` (the normal performance pack's one-player limit is not suitable). Keep the test view and simulation distances fixed across all observations.
+
 Install the pinned Carpet 26.3 Fabric release and copy `network-driver/mcrt_telemetry.sc` into the world's `scripts/` folder. The release pin is Modrinth project `TQTTVgYE`, version `yt9oDFOj` (version number `26.3`; Maven coordinate `maven.modrinth:TQTTVgYE:yt9oDFOj`). It declares Minecraft 26.3 and Fabric compatibility. Do not substitute another Carpet build for this smoke test; use the [pinned Carpet 26.3 release](https://modrinth.com/mod/carpet/version/26.3).
 
 
@@ -55,7 +57,7 @@ Supported client levels are 1, 5, and 10. The client completes the Minecraft off
 
 ### RTT interpretation
 
-Minecraft 26.3's vanilla keepalive ID is a monotonic send timestamp. Since the server and client JVMs run on the same host, the driver uses the shared monotonic clock domain to estimate one-way elapsed time, then doubles it as a symmetric-path loopback RTT estimate. This is not an independently timed client-initiated round trip and is not a measure of internet latency. The method and limitation are emitted in the result JSON.
+Minecraft 26.3's vanilla keepalive ID is a monotonic KeepAlive send timestamp. Since the server and client JVMs run on the same host, the driver uses the shared monotonic clock domain to estimate one-way elapsed time, then doubles it as a symmetric-path loopback RTT estimate. This is not an independently timed client-initiated round trip and is not a measure of internet latency. The method and limitation are emitted in the result JSON.
 
 ### Remaining integration gate
 

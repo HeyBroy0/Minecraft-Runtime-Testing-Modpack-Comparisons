@@ -17,6 +17,7 @@ class NetworkCarpetBridgeTests(unittest.TestCase):
         readme = (root / "network-driver" / "README.md").read_text(encoding="utf-8")
         self.assertIn("online-mode=false", readme)
         self.assertIn("server-ip=127.0.0.1", readme)
+        self.assertIn("max-players=10", readme)
         self.assertIn("TQTTVgYE", readme)
         self.assertIn("yt9oDFOj", readme)
         self.assertIn("minecraft:lever", readme)
