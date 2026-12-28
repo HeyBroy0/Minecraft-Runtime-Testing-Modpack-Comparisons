@@ -36,8 +36,8 @@ def validate_runtime_overlay(overlay, label):
         if candidate.is_absolute() or ".." in candidate.parts or not candidate.parts:
             errors.append(f"{label}.config_path must be a safe relative path")
     count = overlay.get("worker_count")
-    if type(count) is not int or count not in (1, 2, 3, 4):
-        errors.append(f"{label}.worker_count must be one of 1, 2, 3, or 4")
+    if type(count) is not int or count not in (1, 2, 3, 4, 8, 12):
+        errors.append(f"{label}.worker_count must be one of 1, 2, 3, 4, 8, or 12")
     settings = overlay.get("settings")
     if not isinstance(settings, dict) or not settings:
         errors.append(f"{label}.settings must be a non-empty object")

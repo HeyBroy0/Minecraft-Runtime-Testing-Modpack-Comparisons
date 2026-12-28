@@ -12,6 +12,9 @@ except ImportError:
     from validate_matrix import validate_runtime_overlay
 
 
+WORKER_LEVELS = (1, 2, 3, 4, 8, 12)
+
+
 EXPECTED_WORKLOADS = {
     "c2me-cold-generation": {
         "modrinth_version_id": "JlCCrfKD",
@@ -121,11 +124,11 @@ def validate_campaign_plan(plan, repository_root):
         levels = overlay_group.get("overlays_by_worker_count")
         if not isinstance(levels, dict):
             # Schema-v1 plan maps the four levels directly as string keys.
-            levels = {key: value for key, value in overlay_group.items() if key in {"1", "2", "3", "4"}}
-        if set(levels) != {"1", "2", "3", "4"}:
-            errors.append(f"{workload_id}: overlay levels must be exactly 1, 2, 3, and 4")
+            levels = {key: value for key, value in overlay_group.items() if key in {"1", "2", "3", "4", "8", "12"}}
+        if set(levels) != {str(level) for level in WORKER_LEVELS}:
+            errors.append(f"{workload_id}: overlay levels must be exactly {list(WORKER_LEVELS)}")
             continue
-        for level in range(1, 5):
+        for level in WORKER_LEVELS:
             label = f"{workload_id}.workers-{level}"
             overlay = levels[str(level)]
             errors.extend(validate_runtime_overlay(overlay, label))

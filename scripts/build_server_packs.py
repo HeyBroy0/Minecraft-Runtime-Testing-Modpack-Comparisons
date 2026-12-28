@@ -496,7 +496,7 @@ def make_runtime_matrix(template, output_dir, config, pack_hashes):
                 f"for profile {profile['id']}."
             )
         candidate_template = configurations[template_id]
-        runtime_configs.append({
+        runtime_config = {
             "id": profile["id"],
             "description": profile.get("description", f"Matched Fabric server profile {profile['id']}."),
             "domains": candidate_template["domains"],
@@ -505,7 +505,13 @@ def make_runtime_matrix(template, output_dir, config, pack_hashes):
                 "source_path": profile["id"],
                 "sha256": pack_hashes[profile["id"]],
             },
-        })
+        }
+        overlays = profile.get("runtime_overlays", [])
+        if not isinstance(overlays, list):
+            raise ValueError(f"profile {profile['id']} runtime_overlays must be an array")
+        if overlays:
+            runtime_config["runtime_overlays"] = deepcopy(overlays)
+        runtime_configs.append(runtime_config)
     matrix["baseline_config"] = baseline_id
     matrix["configurations"] = runtime_configs
     return matrix
