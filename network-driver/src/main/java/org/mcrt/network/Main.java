@@ -48,6 +48,7 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -87,6 +88,7 @@ public final class Main {
         int blockZ = integerOption(options, "--block-z", 1);
         Path resultPath = Path.of(required(options, "--result"));
         Path serverMetricsPath = Path.of(required(options, "--server-metrics-json"));
+        Path measurementWindowPath = Path.of(required(options, "--measurement-window-json"));
 
         requireLoopback(host);
         if (!CLIENT_LEVELS.contains(clients)) {
@@ -97,7 +99,8 @@ public final class Main {
             throw new IllegalArgumentException("invalid network campaign timing or count");
         }
         Driver driver = new Driver(host, port, clients, warmupSeconds, measurementSeconds,
-                minimumRtt, rampSeconds, blockX, blockY, blockZ, serverMetricsPath);
+                minimumRtt, rampSeconds, blockX, blockY, blockZ, serverMetricsPath,
+                measurementWindowPath);
         Map<String, Object> result = driver.run();
         Path parent = resultPath.toAbsolutePath().getParent();
         if (parent != null) Files.createDirectories(parent);
@@ -151,6 +154,7 @@ public final class Main {
         private final int rampSeconds;
         private final int blockX, blockY, blockZ;
         private final Path serverMetricsPath;
+        private final Path measurementWindowPath;
         private volatile long measurementStartEpochMs;
         private volatile long measurementEndEpochMs;
         private final List<Bot> bots = new ArrayList<>();
@@ -161,7 +165,8 @@ public final class Main {
 
         private Driver(String host, int port, int clientCount, int warmupSeconds,
                        int measurementSeconds, int minimumRtt, int rampSeconds,
-                       int blockX, int blockY, int blockZ, Path serverMetricsPath) {
+                       int blockX, int blockY, int blockZ, Path serverMetricsPath,
+                       Path measurementWindowPath) {
             this.host = host;
             this.port = port;
             this.clientCount = clientCount;
@@ -173,6 +178,7 @@ public final class Main {
             this.blockY = blockY;
             this.blockZ = blockZ;
             this.serverMetricsPath = serverMetricsPath;
+            this.measurementWindowPath = measurementWindowPath;
         }
 
         private Map<String, Object> run() throws Exception {
@@ -205,9 +211,11 @@ public final class Main {
                 measurementEndNanos = measurementStartNanos + TimeUnit.SECONDS.toNanos(measurementSeconds);
                 measurementEndEpochMs = measurementStartEpochMs + TimeUnit.SECONDS.toMillis(measurementSeconds);
                 processCpuStartNanos = processCpuTimeNanos();
+                writeMeasurementWindow("running");
                 for (Bot bot : bots) bot.beginMeasurement(measurementStartNanos, measurementEndNanos);
                 Thread.sleep(measurementSeconds * 1000L);
                 for (Bot bot : bots) bot.endMeasurement();
+                writeMeasurementWindow("complete");
                 Thread.sleep(1500);
 
                 long processCpuEndNanos = processCpuTimeNanos();
@@ -280,6 +288,12 @@ public final class Main {
             metrics.put("server_peak_rss_bytes", serverMetrics.get("server_peak_rss_bytes").getAsDouble());
             metrics.put("server_mspt_p50", serverMetrics.get("server_mspt_p50").getAsDouble());
             metrics.put("server_mspt_p95", serverMetrics.get("server_mspt_p95").getAsDouble());
+            metrics.put("server_mspt_sample_count", serverMetrics.get("server_mspt_sample_count").getAsInt());
+            metrics.put("server_rss_sample_count", serverMetrics.get("server_rss_sample_count").getAsInt());
+            metrics.put("server_rss_sampling_interval_ms", serverMetrics.get("server_rss_sampling_interval_ms").getAsInt());
+            metrics.put("server_cpu_start_skew_ms", serverMetrics.get("server_cpu_start_skew_ms").getAsLong());
+            metrics.put("server_cpu_end_skew_ms", serverMetrics.get("server_cpu_end_skew_ms").getAsLong());
+
 
             Map<String, Object> result = new HashMap<>();
             result.put("schema_version", 1);
@@ -300,6 +314,20 @@ public final class Main {
                     "Minecraft 26.3 monotonic KeepAlive send timestamp; loopback-only estimate is twice server-to-client elapsed time. Server echoes the original KeepAlive ID.");
             result.put("topology", "loopback-only; offline synthetic client identities");
             return result;
+        }
+
+        private void writeMeasurementWindow(String status) throws IOException {
+            JsonObject window = new JsonObject();
+            window.addProperty("schema_version", 1);
+            window.addProperty("status", status);
+            window.addProperty("measurement_start_epoch_ms", measurementStartEpochMs);
+            window.addProperty("measurement_end_epoch_ms", measurementEndEpochMs);
+            Path absolute = measurementWindowPath.toAbsolutePath();
+            Path parent = absolute.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Path temporary = absolute.resolveSibling(absolute.getFileName() + ".tmp");
+            Files.writeString(temporary, GSON.toJson(window) + System.lineSeparator(), StandardCharsets.UTF_8);
+            Files.move(temporary, absolute, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         }
 
         private JsonObject awaitServerMetrics() throws Exception {
@@ -327,6 +355,27 @@ public final class Main {
                     || Math.abs(observedEnd - measurementEndEpochMs) > 250) {
                 throw new IllegalStateException(
                         "server metrics timestamps do not match the client measurement interval (±250 ms)");
+            }
+            long sampleStart = requiredTimestamp(metrics, "server_cpu_sample_start_epoch_ms");
+            long sampleEnd = requiredTimestamp(metrics, "server_cpu_sample_end_epoch_ms");
+            if (Math.abs(sampleStart - measurementStartEpochMs) > 250
+                    || Math.abs(sampleEnd - measurementEndEpochMs) > 250) {
+                throw new IllegalStateException(
+                        "server CPU sample boundaries do not match the client measurement interval (±250 ms)");
+            }
+            if (!metrics.has("server_mspt_sample_count")
+                    || !metrics.get("server_mspt_sample_count").isJsonPrimitive()
+                    || !metrics.get("server_mspt_sample_count").getAsJsonPrimitive().isNumber()
+                    || metrics.get("server_mspt_sample_count").getAsInt() < 100
+                    || metrics.get("server_mspt_sample_count").getAsDouble()
+                        != (double) metrics.get("server_mspt_sample_count").getAsInt()) {
+                throw new IllegalArgumentException("server metrics require at least 100 integer MSPT samples");
+            }
+            if (!metrics.has("server_rss_sample_count")
+                    || !metrics.get("server_rss_sample_count").isJsonPrimitive()
+                    || !metrics.get("server_rss_sample_count").getAsJsonPrimitive().isNumber()
+                    || metrics.get("server_rss_sample_count").getAsInt() < 2) {
+                throw new IllegalArgumentException("server metrics require at least two RSS samples");
             }
             return metrics;
         }

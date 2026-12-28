@@ -15,6 +15,8 @@ AGGREGATE_METRICS = (
     "client_action_scheduler_lag_p95_ms",
     "client_driver_cpu_seconds", "server_cpu_seconds", "server_peak_rss_bytes",
     "server_mspt_p50", "server_mspt_p95",
+    "server_mspt_sample_count", "server_rss_sample_count",
+    "server_rss_sampling_interval_ms", "server_cpu_start_skew_ms", "server_cpu_end_skew_ms",
 )
 
 CLIENT_METRICS = (
@@ -207,6 +209,18 @@ def validate_result(
         "server MSPT",
         errors,
     )
+    if type(metrics.get("server_mspt_sample_count")) is not int or metrics["server_mspt_sample_count"] < 100:
+        errors.append("metrics.server_mspt_sample_count must be an integer of at least 100")
+    if type(metrics.get("server_rss_sample_count")) is not int or metrics["server_rss_sample_count"] < 2:
+        errors.append("metrics.server_rss_sample_count must be an integer of at least 2")
+    if (
+        not _finite_nonnegative(metrics.get("server_rss_sampling_interval_ms"))
+        or not 10 <= metrics["server_rss_sampling_interval_ms"] <= 1000
+    ):
+        errors.append("metrics.server_rss_sampling_interval_ms must be between 10 and 1000")
+    for name in ("server_cpu_start_skew_ms", "server_cpu_end_skew_ms"):
+        if not _finite_nonnegative(metrics.get(name)) or metrics[name] > 250:
+            errors.append(f"metrics.{name} must be finite, non-negative and at most 250 ms")
     return errors
 
 

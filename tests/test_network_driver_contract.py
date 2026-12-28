@@ -47,6 +47,11 @@ def valid_payload(client_count=5):
             "server_peak_rss_bytes": 500000000,
             "server_mspt_p50": 10.0,
             "server_mspt_p95": 18.0,
+            "server_mspt_sample_count": 720,
+            "server_rss_sample_count": 3601,
+            "server_rss_sampling_interval_ms": 50,
+            "server_cpu_start_skew_ms": 3,
+            "server_cpu_end_skew_ms": 4,
         },
     }
 
@@ -103,6 +108,14 @@ class NetworkDriverContractTests(unittest.TestCase):
         self.assertTrue(any(
             "must be after" in error for error in validate_result(payload)
         ))
+
+    def test_same_window_server_sampler_requirements_are_enforced(self):
+        payload = valid_payload()
+        payload["metrics"]["server_mspt_sample_count"] = 99
+        payload["metrics"]["server_cpu_start_skew_ms"] = 251
+        errors = validate_result(payload)
+        self.assertTrue(any("server_mspt_sample_count" in error for error in errors))
+        self.assertTrue(any("server_cpu_start_skew_ms" in error for error in errors))
 
     def test_nonmonotonic_rtt_percentiles_are_rejected(self):
         payload = valid_payload()

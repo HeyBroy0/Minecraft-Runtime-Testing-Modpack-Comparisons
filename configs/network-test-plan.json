@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "native Minecraft 26.3 client compiles and implements player-loaded completion, server-acknowledged actions, and pinned Carpet bridge; isolated live-server smoke and same-window server metrics sidecar remain outstanding",
+  "status": "native Minecraft 26.3 client compiles; same-window server CPU/RSS/MSPT sampler and fail-closed validation are implemented; isolated live-server smoke remains outstanding",
   "topology": "dedicated server and protocol-aware client driver on the same four-vCPU Actions runner; loopback-only synthetic networking",
   "client_levels": [
     1,
@@ -68,7 +68,12 @@
     "actions_expected",
     "actions_completed",
     "measurement_start_epoch_ms",
-    "measurement_end_epoch_ms"
+    "measurement_end_epoch_ms",
+    "server_mspt_sample_count",
+    "server_rss_sample_count",
+    "server_rss_sampling_interval_ms",
+    "server_cpu_start_skew_ms",
+    "server_cpu_end_skew_ms"
   ],
   "validity_rules": [
     "each client must contribute at least 10 protocol-level keepalive RTT samples",
@@ -90,13 +95,12 @@
     "client_action_scheduler_lag_p95_ms is scheduled executor cadence delay, not Netty event-loop lag"
   ],
   "minimum_rtt_samples_per_client": 10,
-  "driver_status": "native-protocol-client-implementation-added-pending-ci-and-isolated-server-smoke-test",
+  "driver_status": "native-protocol-client-compiles; server CPU/RSS/MSPT same-window sidecar implemented; isolated live-server smoke pending",
   "driver_blockers": [
-    "The pinned Carpet 26.3 jar and isolated offline-mode server profile still need to be provisioned for a disposable loopback smoke test; the normal performance comparison packs intentionally remain unchanged.",
-    "Load the pinned Carpet 26.3 acknowledgement app and verify movement, hotbar and block-interaction callbacks in a disposable loopback server",
-    "Connect server CPU, peak RSS and MSPT p50/p95 observations from the exact same measurement interval instead of manually supplied metrics",
-    "Run the full 1-, 5- and 10-client paired campaign after the isolated server smoke test",
-    "A concurrent server-side sampler must publish CPU/RSS/MSPT metrics with exact measurement-window timestamps; the client now waits for and validates that file, but the sampler is not yet implemented."
+    "Provision the pinned Carpet 26.3 JAR and a separate offline-mode loopback server; run a live-server login, movement/hotbar/block acknowledgement, and timestamped MSPT smoke test before campaign dispatch.",
+    "Run a one-observation runtime preflight for the 1-, 5-, and 10-client levels; do not start the full paired campaign until every level passes.",
+    "Confirm the expected SHA-256 values for all pinned JARs independently before campaign dispatch.",
+    "Complete the pre-existing server workload instrumentation and guardian/EULA approval gates before any performance campaign is dispatched."
   ],
   "driver_requirements": {
     "client_levels": [
@@ -119,6 +123,32 @@
     "required_login_packets": [
       "ServerboundClientInformationPacket",
       "ServerboundPlayerLoadedPacket"
+    ],
+    "required_server_metrics": [
+      "server_cpu_seconds",
+      "server_peak_rss_bytes",
+      "server_mspt_p50",
+      "server_mspt_p95",
+      "server_mspt_sample_count",
+      "server_rss_sample_count",
+      "server_rss_sampling_interval_ms",
+      "server_cpu_start_skew_ms",
+      "server_cpu_end_skew_ms"
+    ]
+  },
+  "server_metrics_sampler": {
+    "source": "Minecraft Java process /proc counters plus Carpet 26.3 system_info('server_last_tick_times')",
+    "tick_sample_interval_ticks": 5,
+    "minimum_tick_samples": 100,
+    "rss_sample_interval_ms": 50,
+    "maximum_boundary_skew_ms": 250,
+    "output_is_atomic": true,
+    "measurement_window_source": "Java client atomic start/end marker in Unix epoch milliseconds",
+    "limitations": [
+      "RSS peak is the maximum resident-set sample observed at the configured 50 ms sampling interval, not an instantaneous kernel high-water mark.",
+      "MSPT samples are per-tick durations in milliseconds from Carpet, not TPS converted to milliseconds.",
+      "Only server ticks wholly contained in the measurement interval are included.",
+      "The server Java PID and active logs/latest.log must identify the same disposable loopback server instance that accepted the synthetic clients."
     ]
   }
 }

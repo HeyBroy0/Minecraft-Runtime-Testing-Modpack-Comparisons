@@ -37,18 +37,27 @@ setblock 0 63 1 minecraft:stone
 setblock 0 64 1 minecraft:lever[face=floor,facing=north,powered=false]
 ```
 
+After loading the app, the server log should contain `MCRT_TICK_V1|epoch_ms|tick|mspt` rows approximately every five server ticks. The sampler reads these rows from the active log and uses their Unix-millisecond timestamps to select complete tick-duration samples inside the client interval.
+
+Before running the wrapper, set `SERVER_PID` to the PID of the Minecraft Java server process and `SERVER_LOG` to that server's active `logs/latest.log` path. Do not use the shell/launcher PID if it differs from the Java process PID.
+
 The default interaction coordinates are `0 64 1`. A lever is used rather than a button because it toggles repeatedly without a button's pressed-state cooldown; all synthetic clients may share the same fixture. Keep it loaded and within normal interaction reach for the full observation. If using different coordinates, pass them explicitly.
 
 ## Run
 
-The driver takes a path for a server-metrics JSON file, but reads it **after** the 180-second client measurement. A separate server-side sampler must run concurrently and atomically publish the file before the driver’s 30-second post-window timeout. The file must contain positive integer `measurement_start_epoch_ms` and `measurement_end_epoch_ms` fields matching the client’s recorded interval within ±250 ms, plus finite non-negative numeric `server_cpu_seconds`, `server_peak_rss_bytes`, `server_mspt_p50`, and `server_mspt_p95` fields. The current repository does not yet provide that server-side sampler, so valid results remain blocked until it is added and smoke-tested. The driver does not substitute client-side CPU, TPS, idle samples, or unrelated server runs.
+The Python wrapper runs a concurrent server-side sampler and provides the Java client with a fresh measurement-window marker. The Java client atomically publishes the exact start/end epoch milliseconds; the sampler reads those boundaries, samples the server Java process CPU counters and resident memory from Linux `/proc`, and consumes the Carpet tick-time records emitted by `mcrt_telemetry.sc`. Carpet emits a timestamped `MCRT_TICK_V1` row every five server ticks using `system_info('server_last_tick_times'):0` (milliseconds) and `unix_time()`. Only tick durations wholly contained in the measurement window are used. The sidecar requires at least 100 MSPT samples, samples RSS every 50 ms by default, and rejects CPU sampling boundary skew greater than ±250 ms. The result records sample counts and boundary skew; it does not substitute TPS, idle samples, client CPU, or metrics from another run.
+
+The wrapper needs the PID of the actual Minecraft Java server process and its active `logs/latest.log` file. The PID must be for the same disposable server to which the native clients connect. It writes the server metric file atomically after sampling and fails closed if the process exits, the log has too few tick samples, or any time boundary does not match.
 
 ```sh
-java -jar network-driver/target/minecraft-network-driver-0.1.0.jar \
+python scripts/run_network_driver.py \
   --host 127.0.0.1 --port 25565 --clients 5 \
   --warmup-seconds 300 --measurement-seconds 180 \
   --minimum-rtt-samples-per-client 10 --join-ramp-seconds 5 \
   --block-x 0 --block-y 64 --block-z 1 \
+  --server-pid "$SERVER_PID" \
+  --server-log "$SERVER_LOG" \
+  --sampler-interval-ms 50 \
   --server-metrics-json results/server-metrics.json \
   --result results/network-5-clients.json
 ```
@@ -61,4 +70,4 @@ Minecraft 26.3's vanilla keepalive ID is a monotonic KeepAlive send timestamp. S
 
 ### Remaining integration gate
 
-The driver, protocol library pin, Carpet acknowledgement script, and Player Loaded login packet are present. CI compilation and the Python regression suite pass. A valid campaign still requires (1) provisioning the pinned Carpet 26.3 jar and an isolated offline-mode server, (2) a real-server smoke test of the login handshake and all three acknowledgement callbacks, and (3) server CPU, peak RSS, and MSPT percentiles collected during exactly the same 180-second interval. Do not mark the campaign complete until those gates pass.
+The driver, protocol library pin, Carpet action/tick telemetry, Player Loaded login packet, and concurrent Linux/Carpet server sampler are present. CI compilation and the Python regression suite exercise the sampler's parsing, `/proc` readers, measurement markers, and result contract. A valid campaign still requires (1) provisioning the pinned Carpet 26.3 jar and a separate offline-mode loopback server, and (2) a real-server smoke test of the login handshake, all three action acknowledgements, and timestamped MSPT output. Do not mark the campaign complete until those live integration gates pass.
