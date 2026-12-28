@@ -73,3 +73,6 @@ Report speedup against the one-worker baseline, parallel efficiency (speedup div
 ## Status
 
 The CPU matrix and candidate designs are recorded. PR #11 implements cgroup quota/effective-cpuset/process-affinity preflight, Linux per-thread CPU accounting, exact mod/version checks, C2ME/Async overlays for 1–4 workers, and effective worker-count verification. These are adapter/config/CI capabilities, not a completed campaign. No 1/2/4/8/16 multithreaded mod campaign has been dispatched. The standard runner has four vCPUs; 8/16 settings are oversubscription tests unless a larger runner is provisioned and verified. Direct chunk completion/persistence, AI action, random-tick transition, and redstone pulse counters still need exact-version in-server emitters and correctness hashes.
+
+
+The follow-on [parallel campaign plan](../configs/parallel-mod-campaign-plan.json) adds vanilla comparison arms and the requested C2ME, Async, Worldthreader, and ScalableLux workload families. It remains blocked pending exact-version in-server instrumentation and live smoke tests. See [campaign rollout](parallel-campaign-rollout.md).

@@ -12,6 +12,7 @@ Start with [Information.md](../Information.md). Read only the task reference req
 | Drift, autocorrelation, runner diagnostics, false-discovery controls | [Benchmark analysis](benchmark-analysis.md) |
 | Warm-up windows, convergence, post-warm-up interval | [Warm-up protocol](warmup-measurement-protocol.md) |
 | Worker scaling and CPU allocation | [Multithreaded protocol](multithreaded-benchmarks.md) · [Parallel workload designs](parallel-workload-designs.md) · [CPU campaign plan](../configs/cpu-scaling-campaign-plan.json) |
+| Parallel campaign readiness and full modpack lock | [Campaign rollout](parallel-campaign-rollout.md) · [parallel campaign plan](../configs/parallel-mod-campaign-plan.json) · [full-pack lock schema](../configs/full-modpack-lock.schema.json) |
 | Network client, Carpet telemetry, server sidecar, smoke gates | [Network harness](network-benchmark-harness.md) · [network-driver setup/run guide](../network-driver/README.md) · [network plan](../configs/network-test-plan.json) |
 | AI-connected dispatch and selected workloads | [AI workflow access](ai-workflow-access.md) |
 | Local CLI, manual workflows, archive inputs | [GitHub-only readiness](github-only-readiness.md) |
