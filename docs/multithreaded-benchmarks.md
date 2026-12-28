@@ -4,11 +4,11 @@
 
 ## CPU allocation: distinguish worker count from vCPU count
 
-The standard GitHub-hosted `ubuntu-24.04` runner exposes four vCPUs, 16 GB RAM, and 14 GB SSD. It is not a one-thread VM, but it is not a genuine 8- or 16-vCPU machine either. On this runner, settings 1, 2, and 4 are valid CPU-backed scaling points; 8 and 16 are explicitly labelled oversubscription tests.
+The standard `ubuntu-24.04` runner exposes four vCPUs. The default campaign uses 1/2/3/4 worker settings there. Extended comparison profiles are 8 vCPUs with 1/2/4/8 workers and 16 vCPUs with 1/2/4/8/12 workers. The larger-runner labels in the campaign plan are custom labels and must be provisioned before those workflows can schedule.
 
-Use the requested worker settings **1, 2, 4, 8, and 16**. Prefer 16 over 12 so the matrix is easy to compare with a 16-vCPU host. Each benchmark campaign must pin an exact runner label / image and record the hardware fingerprint. Before each observation, require both the effective cgroup cpuset count and CPU quota to be at least the intended vCPU allocation. Capture them at benchmark start and end; fail the observation and quarantine the block if they change. Do not silently fall back to a smaller runner. One job uses one runner at a time, and all arms in a paired block use the same runner class.
+A 12-worker observation is run on 16 available vCPUs; it is not a 12-vCPU test. A mod worker pool is not the total JVM thread count: the main server thread, GC, chunk I/O, lighting, and other tasks also consume CPU. Do not equate a configured pool size with one OS thread per core. Each paired block must remain on one runner class, with cgroup quota, effective cpuset, process affinity, host fingerprint, and per-thread CPU recorded for every observation.
 
-For a true 8- or 16-vCPU allocation, use an appropriately sized GitHub larger runner and enforce the preflight gate. A 4-vCPU runner with a 16-thread pool is useful as a contention/oversubscription stress test, but it is not evidence of 16-core scaling. Record pool size, effective pool threads, cpuset, quota, CPU pressure, throttled periods/time, and process/thread CPU separately. A pool setting is not the same as an OS CPU allocation, and peak thread count is not active worker count.
+Fail closed when the requested worker setting exceeds the verified runner allocation. A 4-vCPU 8/12-worker test may be run only as a separately named oversubscription experiment, never as CPU-core scaling.
 
 ## Candidate workloads and factors
 
@@ -72,7 +72,7 @@ Report speedup against the one-worker baseline, parallel efficiency (speedup div
 
 ## Status
 
-The CPU matrix and candidate designs are recorded. PR #11 implements cgroup quota/effective-cpuset/process-affinity preflight, Linux per-thread CPU accounting, exact mod/version checks, C2ME/Async overlays for 1–4 workers, and effective worker-count verification. These are adapter/config/CI capabilities, not a completed campaign. No 1/2/4/8/16 multithreaded mod campaign has been dispatched. The standard runner has four vCPUs; 8/16 settings are oversubscription tests unless a larger runner is provisioned and verified. Direct chunk completion/persistence, AI action, random-tick transition, and redstone pulse counters still need exact-version in-server emitters and correctness hashes.
+The existing CPU-scale adapter supports cgroup quota/effective-cpuset/process-affinity preflight, Linux per-thread CPU accounting, exact mod/version checks, and effective worker-count verification. This follow-on branch adds 8/12 overlay templates and runner profiles; they have passed CI validation but have not been live-tested. The new [parallel campaign plan](../configs/parallel-mod-campaign-plan.json) includes vanilla comparison arms for C2ME generation/loading, Async AI/random ticks, Worldthreader dimensions, and ScalableLux lighting. No parallel-mod performance campaign has been dispatched. Direct workload emitters, completion barriers, state hashes, and exact-pack live smoke tests remain blockers.
 
 
 The follow-on [parallel campaign plan](../configs/parallel-mod-campaign-plan.json) adds vanilla comparison arms and the requested C2ME, Async, Worldthreader, and ScalableLux workload families. It remains blocked pending exact-version in-server instrumentation and live smoke tests. See [campaign rollout](parallel-campaign-rollout.md).
