@@ -59,6 +59,10 @@ def valid_events(worker_count=3):
             "index": index,
             "start_seconds": index * 30,
             "duration_seconds": 30,
+            "monotonic_start_ns": 1_000_000_000 + index * 30_000_000_000,
+            "monotonic_end_ns": 1_000_000_000 + (index + 1) * 30_000_000_000,
+            "server_tick_start": index * 600,
+            "server_tick_end": (index + 1) * 600,
             "completed_work": 30,
             "throughput_per_second": 1.0,
             "queue_depth_start": 4,
@@ -70,6 +74,10 @@ def valid_events(worker_count=3):
             "schema_version": 1,
             "event_type": "post_warmup",
             "duration_seconds": 120,
+            "monotonic_start_ns": 301_000_000_000,
+            "monotonic_end_ns": 421_000_000_000,
+            "server_tick_start": 6000,
+            "server_tick_end": 8400,
             "completed_work": 6000,
             "throughput_per_second": 50.0,
         },
@@ -254,12 +262,66 @@ class RuntimeSupportTests(unittest.TestCase):
         self.assertTrue(result["valid"], result["errors"])
         metrics = result["metrics"]
         self.assertEqual(metrics["warmup_duration_seconds"], 300)
+        self.assertEqual(metrics["warmup_real_elapsed_seconds"], 300.0)
+        self.assertEqual(metrics["warmup_server_tick_delta"], 6000)
+        self.assertEqual(metrics["warmup_server_ticks_per_real_second"], 20.0)
         self.assertEqual(metrics["warmup_completed_work_first_60_seconds"], 60)
         self.assertEqual(metrics["warmup_completed_work_first_300_seconds"], 300)
         self.assertEqual(metrics["warmup_time_to_steady_state_seconds"], 90)
         self.assertEqual(metrics["warmup_stable_throughput_per_second"], 1.0)
+        self.assertEqual(metrics["post_warmup_real_elapsed_seconds"], 120.0)
+        self.assertEqual(metrics["post_warmup_server_tick_delta"], 2400)
+        self.assertEqual(metrics["post_warmup_server_ticks_per_real_second"], 20.0)
         self.assertEqual(metrics["post_warmup_completed_work"], 6000)
         self.assertEqual(metrics["post_warmup_throughput_per_second"], 50.0)
+
+
+    def test_runtime_telemetry_keeps_wall_clock_and_minecraft_ticks_separate(self):
+        spec = {
+            "schema_version": 1,
+            "required_counters": ["completed_ai_actions"],
+            "required_correctness_checks": ["final_state_matches_reference"],
+            "required_hashes": ["final_state_sha256"],
+        }
+        events = valid_events()
+        # Simulate a server that advances only 12 game ticks per real second.
+        for event in events:
+            if event.get("event_type") == "warmup_window":
+                event["server_tick_end"] = event["server_tick_start"] + 360
+            elif event.get("event_type") == "post_warmup":
+                event["server_tick_end"] = event["server_tick_start"] + 1440
+        result = validate_runtime_telemetry(events, spec, [3])
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertEqual(result["metrics"]["warmup_real_elapsed_seconds"], 300.0)
+        self.assertEqual(result["metrics"]["warmup_server_ticks_per_real_second"], 12.0)
+        self.assertEqual(result["metrics"]["post_warmup_real_elapsed_seconds"], 120.0)
+        self.assertEqual(result["metrics"]["post_warmup_server_ticks_per_real_second"], 12.0)
+
+    def test_runtime_telemetry_rejects_declared_window_without_matching_real_time(self):
+        spec = {
+            "schema_version": 1,
+            "required_counters": ["completed_ai_actions"],
+            "required_correctness_checks": ["final_state_matches_reference"],
+            "required_hashes": ["final_state_sha256"],
+        }
+        events = valid_events()
+        events[0]["monotonic_end_ns"] -= 10_000_000_000
+        result = validate_runtime_telemetry(events, spec, [3])
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("monotonic wall duration" in item for item in result["errors"]))
+
+    def test_runtime_telemetry_rejects_server_tick_counter_regression(self):
+        spec = {
+            "schema_version": 1,
+            "required_counters": ["completed_ai_actions"],
+            "required_correctness_checks": ["final_state_matches_reference"],
+            "required_hashes": ["final_state_sha256"],
+        }
+        events = valid_events()
+        events[4]["server_tick_end"] = 100
+        result = validate_runtime_telemetry(events, spec, [3])
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("server tick" in item for item in result["errors"]))
 
     def test_runtime_telemetry_rejects_incomplete_windows_and_counters(self):
         spec = {
