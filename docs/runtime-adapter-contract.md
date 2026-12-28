@@ -45,6 +45,10 @@ Example:
       "index": 0,
       "start_seconds": 0,
       "duration_seconds": 30,
+      "monotonic_start_ns": 1000000000,
+      "monotonic_end_ns": 31000000000,
+      "server_tick_start": 0,
+      "server_tick_end": 600,
       "completed_work": 120,
       "throughput_per_second": 4,
       "queue_depth_start": 8,
@@ -64,6 +68,10 @@ Example:
       "schema_version": 1,
       "event_type": "post_warmup",
       "duration_seconds": 120,
+      "monotonic_start_ns": 301000000000,
+      "monotonic_end_ns": 421000000000,
+      "server_tick_start": 6000,
+      "server_tick_end": 8400,
       "completed_work": 4800,
       "throughput_per_second": 40
     }
