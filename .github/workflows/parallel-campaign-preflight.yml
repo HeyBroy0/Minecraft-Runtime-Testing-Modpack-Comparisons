@@ -59,7 +59,7 @@ jobs:
           mkdir -p results
           python scripts/validate_parallel_campaign_plan.py \
             configs/parallel-mod-campaign-plan.json \
-            --campaign "${{ inputs.campaign }}" \
+            --campaign "${{ inputs.campaign || 'all' }}" \
             --output results/parallel-campaign-preflight.json
       - name: Validate full-pack lock when supplied
         shell: bash
