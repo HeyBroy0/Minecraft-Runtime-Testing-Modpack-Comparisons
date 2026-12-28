@@ -52,7 +52,7 @@ Example:
       "active_workers_peak": 3
     }
 
-Indexes must be 0–9 and time ranges must be contiguous, beginning at 0. Duration is exactly 30 seconds. completed_work is a non-negative integer direct counter. If throughput_per_second is supplied, it must agree with completed work divided by duration. Queue depth must be supplied as a valid start/end pair or omitted for that window; steady state can then be labelled throughput-only if not every window in the streak has queue telemetry.
+Indexes must be 0–9 and time ranges must be contiguous, beginning at 0. Each event must include `monotonic_start_ns` and `monotonic_end_ns` captured from `System.nanoTime()` in the server JVM, plus nondecreasing `server_tick_start` and `server_tick_end` values from the global Minecraft server tick counter. The monotonic interval must measure approximately 30 real seconds (±1s), match `duration_seconds`, and be contiguous with adjacent windows within 100ms. All ten windows together must span 300 real seconds (±2s). `start_seconds` is relative to the first monotonic window start, not a count of game ticks. `completed_work` is a non-negative integer direct counter. If throughput_per_second is supplied, it must agree with completed work divided by duration. Queue depth must be supplied as a valid start/end pair or omitted for that window; steady state can then be labelled throughput-only if not every window in the streak has queue telemetry.
 
 Steady state is the first three consecutive windows whose throughput range divided by the median is no greater than 0.05. If queue depths exist for all three windows, the last ending queue depth must not exceed the first starting queue depth. Failure to stabilize in five minutes is a measured outcome, not an excuse to shorten warm-up or silently invalidate a run.
 
@@ -68,7 +68,9 @@ Example:
       "throughput_per_second": 40
     }
 
-The post-warm-up interval is separate from the ten warm-up windows and is measured in the same server process on an equivalent fresh work slice. The adapter enforces the phase duration and rejects inconsistent throughput.
+The post-warm-up event must also include `monotonic_start_ns`, `monotonic_end_ns`, `server_tick_start`, and `server_tick_end`. Its measured monotonic duration must be approximately 120 real seconds (±2s) and must not overlap warm-up. It is separate from the ten warm-up windows and is measured in the same server process on an equivalent fresh work slice. The adapter independently times the collection phase with a host monotonic clock and rejects early completion or inconsistent throughput.
+
+The adapter reports real elapsed seconds and Minecraft server tick deltas/rates as separate metrics. Never substitute tick count or nominal 20 TPS for wall-clock duration. In Minecraft, nominal game time advances by ticks, but a busy server may complete fewer ticks per real second; this slowdown is part of the measured outcome.
 
 ### Workload completion and correctness barrier: exactly one event
 
