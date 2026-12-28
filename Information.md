@@ -24,7 +24,7 @@ The current PR #11 branch contains the adapter warm-up protocol, cgroup CPU quot
 - Code paths, tool choices, metrics, artifact locations: [agent implementation reference](docs/agent-implementation-reference.md)
 - Randomization/statistics: [benchmark protocol](docs/benchmark-protocol.md)
 - Existing workload setup/results validity: [multi-workload protocol](docs/multi-workload-benchmarks.md)
-- Warm-up windows and convergence: [warm-up protocol](docs/warmup-measurement-protocol.md)
+- Warm-up windows, real wall-clock timing vs. simulated server ticks, and convergence: [warm-up protocol](docs/warmup-measurement-protocol.md)
 - Worker scaling and CPU allocation: [multithreaded protocol](docs/multithreaded-benchmarks.md) · [campaign plan](configs/cpu-scaling-campaign-plan.json)
 - Network driver, sampler, and live-test gates: [network harness](docs/network-benchmark-harness.md) · [driver setup](network-driver/README.md)
 - AI/manual dispatch and workload subsets: [AI workflow](docs/ai-workflow-access.md) · [GitHub readiness](docs/github-only-readiness.md)
