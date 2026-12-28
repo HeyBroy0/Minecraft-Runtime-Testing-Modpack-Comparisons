@@ -1218,7 +1218,12 @@ def main():
             sampler.add_snapshot(benchmark_end_snapshot)
         for stream in (process.stdin, process.stdout):
             if stream is not None:
-                stream.close()
+                try:
+                    stream.close()
+                except (BrokenPipeError, OSError, ValueError):
+                    # A fast-exiting child may close the pipe before adapter teardown.
+                    # Do not let cleanup obscure the original benchmark error.
+                    pass
         shutil.rmtree(work, ignore_errors=True)
 
         # Each adapter invocation starts one Minecraft child process, so

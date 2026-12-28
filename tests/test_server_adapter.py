@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -453,6 +454,8 @@ class ServerAdapterTests(unittest.TestCase):
             fake_server = pack_dir / "fake_server.py"
             fake_server.write_text(
                 "import sys\\n"
+                "from pathlib import Path\\n"
+                "Path('fake-server-ready').write_text('ready')\\n"
                 "print('READY', flush=True)\\n"
                 "for line in sys.stdin:\\n"
                 "    if line.strip() == 'bench': print('MSPT: 4.0', flush=True)\\n"
@@ -460,7 +463,7 @@ class ServerAdapterTests(unittest.TestCase):
                 encoding="utf-8",
             )
             digest = server.sha256_directory(pack_dir)
-            msmp_mock.return_value = {
+            status = {
                 "ready": True,
                 "minecraft_version": "26.3",
                 "minecraft_protocol": 777,
@@ -470,6 +473,20 @@ class ServerAdapterTests(unittest.TestCase):
                 "probe_elapsed_seconds": 0.01,
                 "protocol": "minecraft-server-management-v3.1.0",
             }
+
+            def wait_for_fake_server(credentials, **kwargs):
+                process = kwargs["process"]
+                marker = root / ".work" / "msmp-0001" / "fake-server-ready"
+                deadline = time.monotonic() + 5
+                while not marker.is_file() and time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        raise AssertionError("fake server exited before the management readiness probe")
+                    time.sleep(0.02)
+                if not marker.is_file():
+                    raise TimeoutError("fake server did not signal readiness to the test")
+                return status
+
+            msmp_mock.side_effect = wait_for_fake_server
             matrix = {
                 "minecraft_version": "26.3",
                 "loader": "fabric",
