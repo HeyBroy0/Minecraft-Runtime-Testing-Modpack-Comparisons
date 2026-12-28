@@ -8,6 +8,7 @@ from adapters.pack_hash import sha256_directory
 from scripts.build_server_packs import (
     make_runtime_matrix,
     prepare_management_server_config,
+    resolve_local_mod_file,
     select_modrinth_file,
     write_server_properties,
 )
@@ -207,6 +208,48 @@ class BuildServerPacksTests(unittest.TestCase):
             [item["server_pack"]["source_path"] for item in built["configurations"]],
             ["baseline", "candidate-lithium", "candidate-gluon"],
         )
+
+
+    def test_resolves_local_instrumentation_jar_with_exact_fabric_identity_and_sha256(self):
+        import hashlib
+        import json
+        import zipfile
+
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]) as temporary:
+            root = Path(temporary)
+            jar_path = root / "mcrt-instrumentation.jar"
+            metadata = {
+                "schemaVersion": 1,
+                "id": "mcrt_instrumentation",
+                "version": "0.1.0",
+                "name": "MCRT Instrumentation",
+            }
+            with zipfile.ZipFile(jar_path, "w") as archive:
+                archive.writestr("fabric.mod.json", json.dumps(metadata))
+            relative = jar_path.relative_to(Path(__file__).resolve().parents[1]).as_posix()
+            digest = hashlib.sha256(jar_path.read_bytes()).hexdigest()
+            resolved = resolve_local_mod_file({
+                "name": "MCRT Instrumentation",
+                "mod_id": "mcrt_instrumentation",
+                "version": "0.1.0",
+                "path": relative,
+                "filename": "mcrt-instrumentation.jar",
+                "sha256": digest,
+            })
+            self.assertEqual(resolved["source"], "LocalBuild")
+            self.assertEqual(resolved["mod_id"], "mcrt_instrumentation")
+            self.assertEqual(resolved["version_number"], "0.1.0")
+            self.assertEqual(resolved["sha256"], digest)
+            self.assertEqual(resolved["filename"], "mcrt-instrumentation.jar")
+
+    def test_rejects_local_mod_path_traversal_and_identity_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "repository-relative"):
+            resolve_local_mod_file({
+                "name": "MCRT Instrumentation",
+                "mod_id": "mcrt_instrumentation",
+                "version": "0.1.0",
+                "path": "../outside.jar",
+            })
 
     def test_directory_hash_is_stable_and_changes_with_file_content(self):
         with tempfile.TemporaryDirectory() as temporary:
