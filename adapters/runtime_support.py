@@ -664,15 +664,40 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
         start = event.get("start_seconds")
         duration = event.get("duration_seconds")
         work = event.get("completed_work")
-        if not _finite_nonnegative(start) or abs(start - index * 30) > 0.01:
-            errors.append(f"warm-up window {index} has an invalid start_seconds")
-        if not _finite_nonnegative(duration) or abs(duration - 30) > 0.01:
-            errors.append(f"warm-up window {index} duration must be 30 seconds")
+        if not _finite_nonnegative(start) or abs(start - index * 30) > 1.0:
+            errors.append(f"warm-up window {index} has an invalid wall-clock start_seconds")
+        if not _finite_nonnegative(duration) or abs(duration - 30) > 1.0:
+            errors.append(f"warm-up window {index} duration must be approximately 30 wall-clock seconds")
+        monotonic_start_ns = event.get("monotonic_start_ns")
+        monotonic_end_ns = event.get("monotonic_end_ns")
+        server_tick_start = event.get("server_tick_start")
+        server_tick_end = event.get("server_tick_end")
+        wall_duration = None
+        if (
+            type(monotonic_start_ns) is not int
+            or type(monotonic_end_ns) is not int or monotonic_end_ns <= monotonic_start_ns
+        ):
+            errors.append(f"warm-up window {index} requires an increasing monotonic nanosecond interval")
+        else:
+            wall_duration = (monotonic_end_ns - monotonic_start_ns) / 1_000_000_000
+            if abs(wall_duration - 30.0) > 1.0:
+                errors.append(f"warm-up window {index} monotonic wall duration is not approximately 30 seconds")
+            if _finite_nonnegative(duration) and abs(wall_duration - float(duration)) > 0.01:
+                errors.append(f"warm-up window {index} duration_seconds does not match its monotonic interval")
+        if (
+            type(server_tick_start) is not int or server_tick_start < 0
+            or type(server_tick_end) is not int or server_tick_end < server_tick_start
+        ):
+            errors.append(f"warm-up window {index} requires nondecreasing server tick counters")
         if not _finite_nonnegative(work) or type(work) is not int:
             errors.append(f"warm-up window {index} completed_work must be a non-negative integer")
             continue
         rate = event.get("throughput_per_second")
-        derived_rate = float(work) / 30.0
+        derived_rate = (
+            float(work) / float(duration)
+            if _finite_nonnegative(duration) and float(duration) > 0
+            else 0.0
+        )
         if rate is not None and (
             not _finite_nonnegative(rate)
             or not math.isclose(float(rate), derived_rate, rel_tol=0.01, abs_tol=0.001)
@@ -698,14 +723,45 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
             "queue_depth_start": queue_start,
             "queue_depth_end": queue_end,
             "active_workers_peak": active,
+            "monotonic_start_ns": monotonic_start_ns if type(monotonic_start_ns) is int else None,
+            "monotonic_end_ns": monotonic_end_ns if type(monotonic_end_ns) is int else None,
+            "server_tick_start": server_tick_start if type(server_tick_start) is int else None,
+            "server_tick_end": server_tick_end if type(server_tick_end) is int else None,
         })
 
+    warmup_wall_duration = None
+    warmup_tick_delta = None
+    if len(normalized) == expected_windows:
+        clock_rows = all(
+            type(item["monotonic_start_ns"]) is int and type(item["monotonic_end_ns"]) is int
+            for item in normalized
+        )
+        tick_rows = all(
+            type(item["server_tick_start"]) is int and type(item["server_tick_end"]) is int
+            for item in normalized
+        )
+        if clock_rows:
+            warmup_wall_duration = (
+                normalized[-1]["monotonic_end_ns"] - normalized[0]["monotonic_start_ns"]
+            ) / 1_000_000_000
+            if abs(warmup_wall_duration - 300.0) > 2.0:
+                errors.append("warm-up monotonic interval must cover 300 wall-clock seconds (within 2s)")
+            for index in range(1, len(normalized)):
+                gap_ns = normalized[index]["monotonic_start_ns"] - normalized[index - 1]["monotonic_end_ns"]
+                if abs(gap_ns) > 100_000_000:
+                    errors.append("warm-up monotonic windows must be contiguous within 100ms")
+        if tick_rows:
+            warmup_tick_delta = normalized[-1]["server_tick_end"] - normalized[0]["server_tick_start"]
+            for index in range(1, len(normalized)):
+                if normalized[index]["server_tick_start"] < normalized[index - 1]["server_tick_end"]:
+                    errors.append("server tick counters must not move backwards between warm-up windows")
+
     if len(normalized) == expected_windows and not errors:
-        if abs(normalized[0]["start_seconds"]) > 0.01:
-            errors.append("warm-up windows must start at zero")
+        if abs(normalized[0]["start_seconds"]) > 1.0:
+            errors.append("warm-up windows must start at zero on the wall clock")
         for index in range(1, len(normalized)):
-            if abs(normalized[index]["start_seconds"] - index * 30) > 0.01:
-                errors.append("warm-up windows must be contiguous and non-overlapping")
+            if abs(normalized[index]["start_seconds"] - index * 30) > 1.0:
+                errors.append("warm-up window start_seconds must follow 30-second wall-clock spacing")
 
     stable = None
     required_streak = spec.get("stable_windows_required", 3)
@@ -725,7 +781,9 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
             if queue_measured and streak[-1]["queue_depth_end"] > streak[0]["queue_depth_start"]:
                 continue
             stable = {
-                "time_to_steady_state_seconds": streak[-1]["start_seconds"] + 30,
+                "time_to_steady_state_seconds": (
+                    streak[-1]["start_seconds"] + streak[-1]["duration_seconds"]
+                ),
                 "stabilized_throughput_per_second": median,
                 "queue_depth_checked": queue_measured,
                 "window_indexes": [item["index"] for item in streak],
@@ -740,8 +798,38 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
         rate = event.get("throughput_per_second")
         if event.get("schema_version") != schema_version:
             errors.append("post_warmup event has the wrong schema_version")
-        if not _finite_nonnegative(duration) or abs(duration - 120) > 0.01:
-            errors.append("post_warmup duration_seconds must equal 120")
+        if not _finite_nonnegative(duration) or abs(duration - 120) > 2.0:
+            errors.append("post_warmup duration_seconds must be approximately 120 wall-clock seconds")
+        post_monotonic_start_ns = event.get("monotonic_start_ns")
+        post_monotonic_end_ns = event.get("monotonic_end_ns")
+        post_server_tick_start = event.get("server_tick_start")
+        post_server_tick_end = event.get("server_tick_end")
+        post_wall_duration = None
+        post_tick_delta = None
+        if (
+            type(post_monotonic_start_ns) is not int
+            or type(post_monotonic_end_ns) is not int or post_monotonic_end_ns <= post_monotonic_start_ns
+        ):
+            errors.append("post_warmup requires an increasing monotonic nanosecond interval")
+        else:
+            post_wall_duration = (post_monotonic_end_ns - post_monotonic_start_ns) / 1_000_000_000
+            if abs(post_wall_duration - 120.0) > 2.0:
+                errors.append("post_warmup monotonic wall duration must be approximately 120 seconds")
+            if _finite_nonnegative(duration) and abs(post_wall_duration - float(duration)) > 0.01:
+                errors.append("post_warmup duration_seconds does not match its monotonic interval")
+            if normalized and type(normalized[-1]["monotonic_end_ns"]) is int:
+                if post_monotonic_start_ns < normalized[-1]["monotonic_end_ns"]:
+                    errors.append("post_warmup monotonic interval overlaps the warm-up interval")
+        if (
+            type(post_server_tick_start) is not int or post_server_tick_start < 0
+            or type(post_server_tick_end) is not int or post_server_tick_end < post_server_tick_start
+        ):
+            errors.append("post_warmup requires nondecreasing server tick counters")
+        else:
+            post_tick_delta = post_server_tick_end - post_server_tick_start
+            if normalized and type(normalized[-1]["server_tick_end"]) is int:
+                if post_server_tick_start < normalized[-1]["server_tick_end"]:
+                    errors.append("post_warmup server tick counter regressed from warm-up")
         if type(work) is not int or work < 0:
             errors.append("post_warmup completed_work must be a non-negative integer")
         elif _finite_nonnegative(duration) and duration > 0:
@@ -811,11 +899,25 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
     work_first_300 = sum(item["completed_work"] for item in normalized)
     result_metrics = {
         "warmup_duration_seconds": 300,
+        "warmup_real_elapsed_seconds": warmup_wall_duration,
+        "warmup_server_tick_delta": warmup_tick_delta,
+        "warmup_server_ticks_per_real_second": (
+            warmup_tick_delta / warmup_wall_duration
+            if warmup_tick_delta is not None and warmup_wall_duration and warmup_wall_duration > 0
+            else None
+        ),
         "warmup_completed_work_first_60_seconds": work_first_60,
         "warmup_completed_work_first_300_seconds": work_first_300,
         "warmup_stabilized": 1 if stable else 0,
         "warmup_time_to_steady_state_seconds": stable["time_to_steady_state_seconds"] if stable else None,
         "warmup_stable_throughput_per_second": stable["stabilized_throughput_per_second"] if stable else None,
+        "post_warmup_real_elapsed_seconds": post_wall_duration,
+        "post_warmup_server_tick_delta": post_tick_delta,
+        "post_warmup_server_ticks_per_real_second": (
+            post_tick_delta / post_wall_duration
+            if post_tick_delta is not None and post_wall_duration and post_wall_duration > 0
+            else None
+        ),
         "post_warmup_completed_work": post_metrics["completed_work"],
         "post_warmup_throughput_per_second": post_metrics["throughput_per_second"],
     }

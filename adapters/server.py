@@ -1021,6 +1021,9 @@ def main():
                     + "; ".join(runtime_telemetry_result["errors"])
                 )
             metrics.update(runtime_telemetry_result["metrics"])
+            metrics["warmup_host_wall_seconds"] = round(runtime_warmup_wall_seconds, 6)
+            metrics["post_warmup_host_wall_seconds"] = round(benchmark_wall_seconds, 6)
+            metrics["runtime_timing_basis"] = "real_wall_clock_monotonic; Minecraft server ticks reported separately"
             for counter_name, counter_value in runtime_telemetry_result["workload_completion"]["counters"].items():
                 metrics[f"direct_work_{counter_name}"] = counter_value
 

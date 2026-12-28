@@ -84,8 +84,8 @@ Every Minecraft-capable workflow must retain the live, fail-closed MCRT_GUARDIAN
 
 ### Warm-up and CPU attribution
 
-- Runtime protocol: 300 seconds warm-up, ten 30-second windows, three consecutive stable windows within 5%, then a separate 120-second post-warm-up measurement in the same process.
-- Warm-up collection requires the versioned MCRT_TELEMETRY_V1 event stream and direct workload/correctness records. Adapter schema support does not supply a missing server-side emitter.
+- Runtime protocol: 300 real wall-clock seconds of warm-up, ten 30-second monotonic windows, three consecutive stable windows within 5%, then a separate 120-second real wall-clock post-warm-up measurement in the same process. Minecraft server tick deltas are reported separately; they are not the timer.
+- Warm-up collection requires the versioned MCRT_TELEMETRY_V1 event stream, JVM monotonic timestamps, global server tick counters, and direct workload/correctness records. Adapter schema support does not supply a missing server-side emitter.
 - Per-thread CPU is Linux /proc thread accounting; cgroup quota/cpuset/pressure/throttling describe runner allocation, not useful work by themselves.
 
 ### Network measurements
