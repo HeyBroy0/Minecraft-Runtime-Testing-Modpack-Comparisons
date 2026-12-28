@@ -20,7 +20,8 @@ class ParallelCampaignPlanTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in families["c2me"]["workloads"]}, {"c2me-cold-generation", "c2me-chunk-loading"})
         self.assertEqual({row["id"] for row in families["async"]["workloads"]}, {"async-entity-ai", "async-random-ticks"})
         self.assertEqual({row["id"] for row in families["worldthreader"]["workloads"]},
-                         {"worldthreader-villager-ai", "worldthreader-block-entities", "worldthreader-random-ticks"})
+                         {"worldthreader-multidimension-entity-block", "worldthreader-fixed-work-models"})
+        self.assertEqual(sum(len(family["workloads"]) for family in families.values()), 8)
         self.assertEqual({row["id"] for row in families["scalablelux"]["workloads"]},
                          {"scalablelux-light-transitions", "scalablelux-lighting-worldgen-interaction"})
 
