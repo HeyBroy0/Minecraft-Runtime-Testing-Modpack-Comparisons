@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.nio.charset.StandardCharsets;
@@ -40,8 +41,8 @@ public final class McrtStateHasher {
                 }
             }
             for (long packed : McrtCounters.targetSnapshot()) {
-                int chunkX = (int) packed;
-                int chunkZ = (int) (packed >> 32);
+                int chunkX = ChunkPos.getX(packed);
+                int chunkZ = ChunkPos.getZ(packed);
                 for (ServerLevel level : server.getAllLevels()) {
                     int originX = chunkX << 4;
                     int originZ = chunkZ << 4;
