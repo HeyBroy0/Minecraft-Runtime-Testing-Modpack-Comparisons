@@ -1,0 +1,23 @@
+{
+  "minecraft_version": "26.3",
+  "loader": "fabric",
+  "java_version": "25",
+  "baseline_config": "baseline",
+  "configurations": [
+    {
+      "id": "baseline",
+      "domains": [
+        "mcrt-smoke"
+      ],
+      "description": "Fabric baseline with Fabric API and MCRT instrumentation."
+    },
+    {
+      "id": "candidate-example",
+      "domains": [
+        "mcrt-smoke"
+      ],
+      "description": "Temporary candidate template for smoke-only pack construction."
+    }
+  ],
+  "scenarios": []
+}

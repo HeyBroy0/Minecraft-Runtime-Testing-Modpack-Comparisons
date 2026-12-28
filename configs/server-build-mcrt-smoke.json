@@ -1,0 +1,69 @@
+{
+  "minecraft_version": "26.3",
+  "java_version": "25",
+  "fabric_loader_version": "0.20.1",
+  "fabric_installer_version": "2.0.1",
+  "java_heap_gb": 2,
+  "bootstrap_timeout_seconds": 900,
+  "server_startup_timeout_seconds": 900,
+  "server_properties": {
+    "server-port": "25565",
+    "online-mode": "true",
+    "server-ip": "127.0.0.1",
+    "difficulty": "normal",
+    "gamemode": "survival",
+    "max-players": "1",
+    "view-distance": "6",
+    "simulation-distance": "6",
+    "spawn-protection": "0",
+    "enable-command-block": "true",
+    "pvp": "false",
+    "allow-flight": "true",
+    "max-tick-time": "60000"
+  },
+  "common_mods": [
+    {
+      "name": "Fabric API",
+      "slug": "fabric-api",
+      "project_id": "P7dR8mSH",
+      "version_id": "wlxCP3za",
+      "version_number": "0.169.4+26.3",
+      "provided_dependency_ids": [
+        "P7dR8mSH",
+        "wlxCP3za"
+      ]
+    }
+  ],
+  "common_local_mods": [
+    {
+      "name": "MCRT Instrumentation",
+      "mod_id": "mcrt_instrumentation",
+      "version": "0.1.0",
+      "filename": "mcrt-instrumentation-0.1.0.jar",
+      "path": "mcrt-instrumentation/build/libs/mcrt-instrumentation-0.1.0.jar"
+    }
+  ],
+  "campaign_id": "mcrt-instrumentation-smoke",
+  "baseline_id": "baseline",
+  "candidate_template_id": "candidate-example",
+  "profiles": [
+    {
+      "id": "candidate-lithium-smoke",
+      "template_id": "candidate-example",
+      "description": "Temporary baseline compatibility check only; MCRT instrumentation is installed in both arms.",
+      "mods": [
+        {
+          "name": "Lithium",
+          "slug": "lithium",
+          "project_id": "gvQqBUqZ",
+          "version_id": "W9og9eYF",
+          "version_number": "mc26.3-0.26.6-fabric",
+          "provided_dependency_ids": [
+            "P7dR8mSH",
+            "wlxCP3za"
+          ]
+        }
+      ]
+    }
+  ]
+}
