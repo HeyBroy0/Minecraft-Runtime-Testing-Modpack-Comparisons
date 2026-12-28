@@ -17,13 +17,14 @@ public abstract class LevelMixin {
     private static final ThreadLocal<BlockState> MCRT_BEFORE_SET_BLOCK = new ThreadLocal<>();
 
     @Inject(
-            method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z",
+            method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
             at = @At("HEAD")
     )
     private void mcrt$captureLightSourceBefore(
             BlockPos pos,
             BlockState newState,
             int flags,
+            int updateLimit,
             CallbackInfoReturnable<Boolean> cir
     ) {
         MCRT_BEFORE_SET_BLOCK.set(((Level) (Object) this).getBlockState(pos));
