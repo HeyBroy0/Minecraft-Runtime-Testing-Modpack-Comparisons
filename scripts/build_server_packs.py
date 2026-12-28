@@ -455,7 +455,7 @@ def resolve_local_mod_file(mod_cfg):
         raise ValueError("local mod path must be a repository-relative file")
     candidate = Path(relative)
     if candidate.is_absolute() or ".." in candidate.parts:
-        raise ValueError("local mod path must remain inside the repository")
+        raise ValueError("local mod path must be repository-relative and remain inside the repository")
     path = (REPOSITORY_ROOT / candidate).resolve()
     if REPOSITORY_ROOT.resolve() not in path.parents or not path.is_file():
         raise ValueError(f"local mod file is missing or outside the repository: {relative}")
