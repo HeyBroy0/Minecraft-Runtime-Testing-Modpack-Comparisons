@@ -46,6 +46,10 @@ public final class McrtCounters {
         return TARGET_CHUNKS.size();
     }
 
+    public static Set<Long> targetSnapshot() {
+        return Set.copyOf(TARGET_CHUNKS);
+    }
+
     public static boolean isTargetChunk(ChunkPos pos) {
         return TARGET_CHUNKS.isEmpty() || TARGET_CHUNKS.contains(pos.toLong());
     }
