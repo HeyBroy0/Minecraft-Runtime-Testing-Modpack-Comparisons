@@ -38,6 +38,20 @@ jobs:
           cache-dependency-path: network-driver/pom.xml
       - name: Compile and package the native Minecraft 26.3 protocol client
         run: mvn --batch-mode --no-transfer-progress -f network-driver/pom.xml package
+      - name: Require guardian approval before resolving Minecraft artifacts
+        env:
+          MCRT_GUARDIAN_EULA_APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
+        shell: bash
+        run: |
+          if [[ "$MCRT_GUARDIAN_EULA_APPROVED" != "true" ]]; then
+            echo "::error::Minecraft artifact resolution is blocked because MCRT_GUARDIAN_EULA_APPROVED is not exactly true."
+            exit 1
+          fi
+      - name: Set up Gradle for Minecraft instrumentation
+        uses: gradle/actions/setup-gradle@v4
+      - name: Compile and package Minecraft 26.3 instrumentation mod
+        run: gradle --no-daemon -p mcrt-instrumentation clean build
+
       - name: Generate sample schedule
         run: |
           python scripts/schedule.py \

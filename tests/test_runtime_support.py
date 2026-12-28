@@ -65,6 +65,14 @@ def valid_events(worker_count=3):
             "server_tick_end": (index + 1) * 600,
             "completed_work": 30,
             "throughput_per_second": 1.0,
+            "mspt_sample_count": 600,
+            "mspt_mean_ms": 50.0,
+            "mspt_p50_ms": 48.0,
+            "mspt_p95_ms": 65.0,
+            "mspt_p99_ms": 75.0,
+            "tick_measurement_source": "MinecraftServer.tickServer/System.nanoTime",
+            "jit_compilation_time_ms_available": True,
+            "jit_compilation_time_ms_delta": 8,
             "queue_depth_start": 4,
             "queue_depth_end": 4,
             "active_workers_peak": worker_count,
@@ -80,6 +88,14 @@ def valid_events(worker_count=3):
             "server_tick_end": 8400,
             "completed_work": 6000,
             "throughput_per_second": 50.0,
+            "mspt_sample_count": 2400,
+            "mspt_mean_ms": 50.0,
+            "mspt_p50_ms": 48.0,
+            "mspt_p95_ms": 65.0,
+            "mspt_p99_ms": 75.0,
+            "tick_measurement_source": "MinecraftServer.tickServer/System.nanoTime",
+            "jit_compilation_time_ms_available": True,
+            "jit_compilation_time_ms_delta": 12,
         },
         {
             "schema_version": 1,
@@ -242,6 +258,23 @@ class RuntimeSupportTests(unittest.TestCase):
         self.assertTrue(any("hardware metadata" in item for item in result["errors"]))
         self.assertTrue(any("Fabric mod metadata" in item for item in result["errors"]))
         self.assertTrue(any("JVM" in item for item in result["errors"]))
+
+    def test_runtime_telemetry_accepts_measured_concurrency_without_worker_pool(self):
+        events = valid_events()
+        runtime_event = next(item for item in events if item["event_type"] == "runtime_config")
+        runtime_event.pop("effective_worker_count")
+        runtime_event["concurrency_factor"] = "concurrently_ticking_dimensions"
+        runtime_event["concurrency_level"] = 3
+        spec = {
+            "schema_version": 1,
+            "concurrency_factor": "concurrently_ticking_dimensions",
+            "concurrency_level": 3,
+            "required_counters": ["completed_ai_actions"],
+            "required_correctness_checks": ["no_duplicate_or_missing_actions", "final_state_matches_reference"],
+            "required_hashes": ["final_state_sha256"],
+        }
+        result = validate_runtime_telemetry(events, spec, [])
+        self.assertTrue(result["valid"], result["errors"])
 
     def test_runtime_telemetry_derives_warmup_and_post_warmup_separately(self):
         spec = {

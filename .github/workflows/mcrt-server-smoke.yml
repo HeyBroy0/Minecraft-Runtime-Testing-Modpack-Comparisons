@@ -1,0 +1,79 @@
+name: MCRT 26.3 dedicated-server smoke test
+
+on:
+  push:
+    branches:
+      - work/executable-parallel-campaigns
+    paths:
+      - "mcrt-instrumentation/**"
+      - "scripts/smoke_mcrt_instrumentation.py"
+      - "configs/server-build-mcrt-smoke.json"
+      - "configs/server-matrix-mcrt-smoke.json"
+      - ".github/workflows/mcrt-server-smoke.yml"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "mcrt-instrumentation/**"
+      - "scripts/smoke_mcrt_instrumentation.py"
+      - "configs/server-build-mcrt-smoke.json"
+      - "configs/server-matrix-mcrt-smoke.json"
+      - ".github/workflows/mcrt-server-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dedicated-server-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require live guardian approval before Minecraft artifact resolution
+        env:
+          MCRT_GUARDIAN_EULA_APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
+        shell: bash
+        run: |
+          if [[ "$MCRT_GUARDIAN_EULA_APPROVED" != "true" ]]; then
+            echo "::error::Minecraft server download/launch is blocked without the live guardian approval variable."
+            exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.0"
+      - name: Build the MCRT Fabric instrumentation mod
+        working-directory: mcrt-instrumentation
+        run: gradle --no-daemon clean build
+      - name: Install harness dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Build a temporary instrumented Minecraft 26.3 server pack
+        run: |
+          python scripts/build_server_packs.py \
+            --config configs/server-build-mcrt-smoke.json \
+            --template-matrix configs/server-matrix-mcrt-smoke.json \
+            --output-dir build/mcrt-smoke \
+            --world-seed 20261228 \
+            --source-revision "$GITHUB_SHA" \
+            --guardian-approved-eula
+      - name: Launch a dedicated server and verify command registration
+        run: |
+          python scripts/smoke_mcrt_instrumentation.py \
+            --server-root build/mcrt-smoke/baseline \
+            --output results/mcrt-server-smoke.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcrt-26.3-server-smoke-${{ github.run_id }}
+          path: |
+            results/mcrt-server-smoke.log
+            results/mcrt-server-smoke.summary.json
+            build/mcrt-smoke/bootstrap-server.log
+            build/mcrt-smoke/build-manifest.json
+          if-no-files-found: warn
+          retention-days: 90

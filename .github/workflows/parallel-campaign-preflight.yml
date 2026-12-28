@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - work/mod-parallel-campaigns
+      - work/executable-parallel-campaigns
     paths:
       - "configs/parallel-mod-campaign-plan.json"
       - "configs/cpu-scaling-campaign-plan.json"
       - "configs/runtime-overlays/**"
       - "scripts/validate_parallel_campaign_plan.py"
+      - "scripts/parallel_campaign_schedule.py"
       - "scripts/validate_modpack_lock.py"
       - "tests/**"
       - ".github/workflows/parallel-campaign-preflight.yml"
@@ -63,6 +65,8 @@ jobs:
             configs/parallel-mod-campaign-plan.json \
             --campaign "${{ inputs.campaign || 'all' }}" \
             --output results/parallel-campaign-preflight.json
+      - name: Expand paired run counts and planning estimates
+        run: python scripts/parallel_campaign_schedule.py configs/parallel-mod-campaign-plan.json --output results/parallel-campaign-schedule.json
       - name: Validate full-pack lock when supplied
         shell: bash
         run: |
@@ -80,6 +84,7 @@ jobs:
           name: parallel-campaign-preflight-${{ github.run_id }}
           path: |
             results/parallel-campaign-preflight.json
+            results/parallel-campaign-schedule.json
             configs/parallel-mod-campaign-plan.json
             configs/cpu-scaling-campaign-plan.json
           if-no-files-found: warn

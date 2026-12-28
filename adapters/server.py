@@ -690,8 +690,10 @@ def main():
             or any(not isinstance(command, str) or not command.strip() for command in warmup_commands)
         ):
             raise ValueError("runtime telemetry requires explicit non-empty warmup_commands")
-        if runtime_requirements.get("require_worker_verification") is not True:
-            raise RuntimeError("runtime telemetry campaigns must require verified worker configuration")
+        if runtime_requirements.get("require_worker_verification") is True and not runtime_overlay_specs:
+            raise RuntimeError("runtime telemetry requires a worker overlay when worker verification is enabled")
+        if not runtime_requirements.get("require_worker_verification", False) and not runtime_telemetry_spec.get("concurrency_factor"):
+            raise RuntimeError("workerless runtime telemetry must declare a measurable concurrency_factor")
 
     required_cpu_cores = runtime_requirements.get("required_cpu_cores")
     runtime_cpu_preflight = None
@@ -797,11 +799,13 @@ def main():
                 timeout_seconds=int(runtime_requirements.get("worker_verification_timeout_seconds", 30)),
             )
             effective_worker_counts.append(effective)
-        if runtime_telemetry_spec is not None and (
-            len(effective_worker_counts) != len(runtime_overlay_results)
-            or len(set(effective_worker_counts)) != 1
-        ):
-            raise RuntimeError("runtime telemetry requires one unambiguous effective worker count")
+        if runtime_telemetry_spec is not None:
+            if runtime_requirements.get("require_worker_verification") is True:
+                if (len(effective_worker_counts) != len(runtime_overlay_results)
+                        or len(set(effective_worker_counts)) != 1):
+                    raise RuntimeError("runtime telemetry requires one unambiguous effective worker count")
+            elif not runtime_telemetry_spec.get("concurrency_factor"):
+                raise RuntimeError("runtime telemetry without worker pools requires a concurrency factor")
 
         runtime_metadata = collect_runtime_metadata(
             server_root, process.pid, start_command, runtime_overlay_results
@@ -853,7 +857,24 @@ def main():
             runtime_warmup_process_start = read_process_snapshot(process.pid)
             runtime_warmup_cgroup_start = read_cgroup_snapshot(process.pid)
             runtime_warmup_started_monotonic = time.monotonic()
-            for command in runtime_telemetry_spec["warmup_commands"]:
+            warmup_commands = runtime_telemetry_spec.get("warmup_commands")
+            workload_commands = runtime_telemetry_spec.get("warmup_workload_commands")
+            if (
+                not isinstance(warmup_commands, list) or not warmup_commands
+                or any(not isinstance(command, str) or not command.strip() for command in warmup_commands)
+            ):
+                raise ValueError("runtime telemetry requires non-empty warmup_commands")
+            if (
+                not isinstance(workload_commands, list) or not workload_commands
+                or any(not isinstance(command, str) or not command.strip() for command in workload_commands)
+            ):
+                raise ValueError(
+                    "runtime telemetry requires warmup_workload_commands so representative work runs during all 300 warm-up seconds"
+                )
+            for command in warmup_commands:
+                process.stdin.write(command + "\n")
+                process.stdin.flush()
+            for command in workload_commands:
                 process.stdin.write(command + "\n")
                 process.stdin.flush()
 
@@ -902,13 +923,24 @@ def main():
                 raise RuntimeError(
                     f"warm-up telemetry completed too early ({runtime_warmup_wall_seconds:.2f}s)"
                 )
-            if len(effective_worker_counts) != 1:
-                raise RuntimeError("runtime telemetry requires exactly one verified worker pool")
-            runtime_events.append({
+            if effective_worker_counts and len(effective_worker_counts) != 1:
+                raise RuntimeError("runtime telemetry accepts exactly one verified worker pool per candidate")
+            if not effective_worker_counts and not runtime_telemetry_spec.get("concurrency_factor"):
+                raise RuntimeError(
+                    "runtime telemetry requires one verified worker pool or an explicit non-worker concurrency_factor"
+                )
+            runtime_config_event = {
                 "schema_version": 1,
                 "event_type": "runtime_config",
-                "effective_worker_count": effective_worker_counts[0],
-            })
+            }
+            if effective_worker_counts:
+                runtime_config_event["effective_worker_count"] = effective_worker_counts[0]
+            else:
+                runtime_config_event["concurrency_factor"] = runtime_telemetry_spec["concurrency_factor"]
+                concurrency_level = runtime_telemetry_spec.get("concurrency_level")
+                if concurrency_level is not None:
+                    runtime_config_event["concurrency_level"] = concurrency_level
+            runtime_events.append(runtime_config_event)
 
         benchmark_commands = scenario.get("benchmark_commands")
         if benchmark_commands is None:
@@ -931,6 +963,11 @@ def main():
         )
         benchmark_started_monotonic = time.monotonic()
         benchmark_started = benchmark_started_monotonic
+        if runtime_telemetry_spec is not None:
+            # The in-server telemetry clock must begin the post-warm-up interval
+            # before the measured workload is triggered.
+            process.stdin.write(runtime_telemetry_spec.get("post_warmup_command", "/mcrt post") + "\n")
+            process.stdin.flush()
         for command in benchmark_commands:
             process.stdin.write(command + "\n")
             process.stdin.flush()

@@ -228,21 +228,35 @@ def bootstrap_world(server_root, log_path, timeout_seconds):
     deadline = time.monotonic() + timeout_seconds
     try:
         while time.monotonic() < deadline:
-            if process.poll() is not None:
-                raise RuntimeError(f"Fabric server exited during first boot (exit {process.returncode}).")
+            # Drain queued output before checking process.poll(): a short-lived
+            # failed server can exit after writing its useful diagnostics.
             try:
-                line = lines.get(timeout=0.5)
-            except queue.Empty:
+                line = lines.get(timeout=0.25)
+                tail.append(line)
+                tail = tail[-80:]
+                if re.search(r"Done \(", line, re.IGNORECASE):
+                    ready = True
+                    break
                 continue
-            tail.append(line)
-            tail = tail[-40:]
-            if re.search(r"Done \(", line, re.IGNORECASE):
-                ready = True
-                break
+            except queue.Empty:
+                pass
+            if process.poll() is not None:
+                # Give the reader one final opportunity to enqueue buffered lines.
+                time.sleep(0.1)
+                while True:
+                    try:
+                        tail.append(lines.get_nowait())
+                    except queue.Empty:
+                        break
+                tail = tail[-80:]
+                raise RuntimeError(
+                    f"Fabric server exited during first boot (exit {process.returncode}). "
+                    "Last server log lines:\n" + "\n".join(tail[-50:])
+                )
         if not ready:
             raise TimeoutError(
                 f"Fabric server did not reach the readiness line within {timeout_seconds}s. "
-                + "\n".join(tail[-20:])
+                + "\n".join(tail[-40:])
             )
         process.stdin.write("save-all flush\n")
         process.stdin.flush()
@@ -448,6 +462,67 @@ def resolve_mod_file(mod_cfg, minecraft_version, download_dir):
     raise ValueError(f"Unsupported mod source {source!r}; use Modrinth or CurseForge.")
 
 
+def resolve_local_mod_file(mod_cfg):
+    """Validate a locally built Fabric mod JAR and pin its identity/checksums."""
+    relative = mod_cfg.get("path")
+    if not isinstance(relative, str) or not relative.strip():
+        raise ValueError("local mod path must be a repository-relative file")
+    candidate = Path(relative)
+    if candidate.is_absolute() or ".." in candidate.parts:
+        raise ValueError("local mod path must be repository-relative and remain inside the repository")
+    path = (REPOSITORY_ROOT / candidate).resolve()
+    if REPOSITORY_ROOT.resolve() not in path.parents or not path.is_file():
+        raise ValueError(f"local mod file is missing or outside the repository: {relative}")
+    filename = mod_cfg.get("filename", path.name)
+    if not isinstance(filename, str) or Path(filename).name != filename or not filename.endswith(".jar"):
+        raise ValueError("local mod filename must be a safe .jar basename")
+    try:
+        with zipfile.ZipFile(path) as archive:
+            metadata = json.loads(archive.read("fabric.mod.json").decode("utf-8"))
+    except (OSError, KeyError, UnicodeDecodeError, json.JSONDecodeError, zipfile.BadZipFile) as exc:
+        raise ValueError(f"local mod is not a readable Fabric JAR: {relative}") from exc
+    mod_id = mod_cfg.get("mod_id")
+    version = str(mod_cfg.get("version", ""))
+    if metadata.get("id") != mod_id or str(metadata.get("version")) != version:
+        raise ValueError(
+            f"local mod identity mismatch for {relative}: expected {mod_id}@{version}, "
+            f"found {metadata.get('id')}@{metadata.get('version')}"
+        )
+    digest_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+    expected_sha256 = mod_cfg.get("sha256")
+    if expected_sha256 and digest_sha256.lower() != str(expected_sha256).lower():
+        raise ValueError(f"local mod SHA-256 mismatch for {relative}")
+    digest_sha512 = hashlib.sha512(path.read_bytes()).hexdigest()
+    return {
+        "display_name": mod_cfg.get("name", metadata.get("name", mod_id)),
+        "source": "LocalBuild",
+        "mod_id": mod_id,
+        "version_id": f"local:{mod_id}:{version}",
+        "version_number": version,
+        "filename": filename,
+        "sha256": digest_sha256,
+        "sha512": digest_sha512,
+        "url": None,
+        "path": str(path),
+    }
+
+
+def mod_manifest_entry(mod):
+    """Normalize remote and locally built mod provenance for pack manifests."""
+    return {
+        "name": mod["display_name"],
+        "source": mod["source"],
+        "project_id": mod.get("project_id"),
+        "version_id": mod.get("version_id"),
+        "version_number": mod["version_number"],
+        "filename": mod["filename"],
+        "sha512": mod.get("sha512"),
+        "sha256": mod.get("sha256"),
+        "url": mod.get("url"),
+        "mod_id": mod.get("mod_id"),
+    }
+
+
 def make_runtime_matrix(template, output_dir, config, pack_hashes):
     matrix = deepcopy(template)
     configurations = {item.get("id"): item for item in matrix.get("configurations", [])}
@@ -555,6 +630,12 @@ def build(args):
     for mod_cfg in common_specs:
         common_mod_files.append(resolve_cached(mod_cfg))
 
+    local_common_specs = config.get("common_local_mods", [])
+    if not isinstance(local_common_specs, list):
+        raise ValueError("common_local_mods must be an array.")
+    for mod_cfg in local_common_specs:
+        common_mod_files.append(resolve_local_mod_file(mod_cfg))
+
     resolved_profiles = []
     for profile in profiles:
         resolved_mods = []
@@ -617,19 +698,7 @@ def build(args):
         raise RuntimeError("Fabric server reached readiness but did not create the expected world directory.")
     shutil.rmtree(base / "logs", ignore_errors=True)
     shutil.rmtree(base / "crash-reports", ignore_errors=True)
-    common_mod_manifest = [
-        {
-            "name": mod["display_name"],
-            "source": mod["source"],
-            "project_id": mod.get("project_id"),
-            "version_id": mod["version_id"],
-            "version_number": mod["version_number"],
-            "filename": mod["filename"],
-            "sha512": mod["sha512"],
-            "url": mod["url"],
-        }
-        for mod in common_mod_files
-    ]
+    common_mod_manifest = [mod_manifest_entry(mod) for mod in common_mod_files]
     write_pack_manifest(base, common_pack_manifest, common_mod_manifest)
 
     pack_hashes = {"baseline": sha256_directory(base)}
@@ -641,16 +710,7 @@ def build(args):
         manifest_mods = list(common_mod_manifest)
         for mod in resolved["mods"]:
             shutil.copy2(mod["path"], candidate / "mods" / mod["filename"])
-            manifest_mods.append({
-                "name": mod["display_name"],
-                "source": mod["source"],
-                "project_id": mod.get("project_id"),
-                "version_id": mod["version_id"],
-                "version_number": mod["version_number"],
-                "filename": mod["filename"],
-                "sha512": mod["sha512"],
-                "url": mod["url"],
-            })
+            manifest_mods.append(mod_manifest_entry(mod))
         write_pack_manifest(candidate, common_pack_manifest, manifest_mods)
         pack_hashes[profile["id"]] = sha256_directory(candidate)
         profile_manifest[profile["id"]] = {

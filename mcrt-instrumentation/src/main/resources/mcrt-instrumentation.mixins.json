@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.mcrt.instrumentation.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "MinecraftServerTickMixin",
+    "MobMixin",
+    "PathFinderMixin",
+    "PathNavigationMixin",
+    "RandomTickMixin",
+    "ServerLevelMixin",
+    "HopperBlockEntityMixin",
+    "LevelLightEngineMixin",
+    "LevelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
