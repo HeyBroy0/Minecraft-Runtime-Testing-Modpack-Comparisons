@@ -3,8 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-
 from scripts.validate_matrix import (
     validate,
     validate_runtime_overlay,
@@ -109,6 +107,15 @@ class RuntimeConfigurationValidationTests(unittest.TestCase):
         del redstone["dispatch_blocked"]
         errors = validate(matrix)
         self.assertTrue(any("dispatch_blocked must remain true" in item for item in errors))
+
+    def test_management_protocol_requirement_is_boolean_and_optional(self):
+        self.assertEqual(validate_runtime_requirements({
+            "require_management_protocol": True
+        }, "tick-sprint"), [])
+        errors = validate_runtime_requirements({
+            "require_management_protocol": "enabled"
+        }, "tick-sprint")
+        self.assertTrue(any("require_management_protocol" in item for item in errors))
 
     def test_runtime_requirements_reject_thread_pools_without_attribution(self):
         errors = validate_runtime_requirements({

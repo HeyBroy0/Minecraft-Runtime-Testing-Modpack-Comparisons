@@ -11,8 +11,8 @@ AGGREGATE_METRICS = (
     "join_time_p50_seconds", "join_time_p95_seconds",
     "rtt_p50_ms", "rtt_p95_ms", "rtt_p99_ms", "rtt_max_ms",
     "packets_in_per_second", "packets_out_per_second",
-    "payload_bytes_in_per_second", "payload_bytes_out_per_second",
-    "client_event_loop_lag_p95_ms",
+    "wire_bytes_in_per_second", "wire_bytes_out_per_second",
+    "client_action_scheduler_lag_p95_ms",
     "client_driver_cpu_seconds", "server_cpu_seconds", "server_peak_rss_bytes",
     "server_mspt_p50", "server_mspt_p95",
 )
@@ -55,6 +55,14 @@ def validate_result(
         return ["result root must be a JSON object"]
     if data.get("schema_version") != 1:
         errors.append("schema_version must equal 1")
+    start_epoch_ms = data.get("measurement_start_epoch_ms")
+    end_epoch_ms = data.get("measurement_end_epoch_ms")
+    if type(start_epoch_ms) is not int or start_epoch_ms < 1:
+        errors.append("measurement_start_epoch_ms must be a positive integer")
+    if type(end_epoch_ms) is not int or end_epoch_ms < 1:
+        errors.append("measurement_end_epoch_ms must be a positive integer")
+    if type(start_epoch_ms) is int and type(end_epoch_ms) is int and end_epoch_ms <= start_epoch_ms:
+        errors.append("measurement_end_epoch_ms must be after measurement_start_epoch_ms")
 
     expected = data.get("expected_client_count")
     if type(expected) is not int or expected < 1:

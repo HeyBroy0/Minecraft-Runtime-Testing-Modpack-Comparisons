@@ -301,5 +301,12 @@
       "status": "blocked",
       "reason": "User-confirmed compatibility problems in the target modpack. Retain this record; do not add Krypton to active profiles, candidate matrices, or rediscovery queues unless the user explicitly re-enables it."
     }
-  ]
+  ],
+  "management_server": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 25585,
+    "minecraft_protocol": 777,
+    "startup_timeout_seconds": 120
+  }
 }

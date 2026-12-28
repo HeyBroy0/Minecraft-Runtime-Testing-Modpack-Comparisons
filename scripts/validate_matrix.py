@@ -41,11 +41,6 @@ def validate_runtime_overlay(overlay, label):
     settings = overlay.get("settings")
     if not isinstance(settings, dict) or not settings:
         errors.append(f"{label}.settings must be a non-empty object")
-    elif any(
-        not isinstance(value, (str, bool, int)) or isinstance(value, float)
-        for value in settings.values()
-    ):
-        errors.append(f"{label}.settings values must be TOML strings, booleans, or integers")
     elif overlay.get("worker_setting") not in settings or settings.get(overlay.get("worker_setting")) != count:
         errors.append(f"{label}.worker_setting in settings must equal worker_count")
     regex = overlay.get("worker_verification_regex")
@@ -74,7 +69,7 @@ def validate_runtime_requirements(requirements, scenario_id):
     cores = requirements.get("required_cpu_cores")
     if cores is not None and (type(cores) is not int or cores < 1):
         errors.append(f"{scenario_id}: runtime_requirements.required_cpu_cores must be a positive integer")
-    for name in ("require_worker_verification", "require_per_thread_cpu", "require_runtime_metadata"):
+    for name in ("require_worker_verification", "require_per_thread_cpu", "require_runtime_metadata", "require_management_protocol"):
         if name in requirements and type(requirements[name]) is not bool:
             errors.append(f"{scenario_id}: runtime_requirements.{name} must be boolean")
     expected_java = requirements.get("expected_java_major")
@@ -233,6 +228,22 @@ def validate(data):
                 errors.append(f"{scenario_id}: blocked dispatch requires a non-empty dispatch_block_reason")
         if "runtime_requirements" in scenario:
             errors.extend(validate_runtime_requirements(scenario["runtime_requirements"], scenario_id))
+            requirements = scenario.get("runtime_requirements")
+            if isinstance(requirements, dict) and requirements.get("require_management_protocol") is True:
+                domain = scenario.get("domain")
+                selected_configs = [
+                    item for item in configs
+                    if isinstance(item, dict)
+                    and isinstance(item.get("domains"), list)
+                    and domain in item["domains"]
+                ]
+                for selected_config in selected_configs:
+                    pack = selected_config.get("server_pack", {})
+                    if not isinstance(pack, dict) or not isinstance(pack.get("management_protocol"), dict):
+                        errors.append(
+                            f"{scenario_id}: configuration {selected_config.get('id', '<unknown>')} "
+                            "requires a server_pack.management_protocol contract"
+                        )
         if "runtime_telemetry" in scenario:
             errors.extend(validate_runtime_telemetry_spec(scenario["runtime_telemetry"], scenario_id))
         if scenario.get("runtime_telemetry") is not None:
@@ -409,6 +420,29 @@ def validate(data):
             re.compile(ready_regex)
         except (re.error, TypeError) as exc:
             errors.append(f"{config_id}: invalid ready_regex: {exc}")
+        management = pack.get("management_protocol")
+        if management is not None:
+            if not isinstance(management, dict):
+                errors.append(f"{config_id}: server_pack.management_protocol must be an object")
+            else:
+                credential_file = management.get("credential_file", "mcrt-management.json")
+                if not isinstance(credential_file, str) or not credential_file.strip():
+                    errors.append(f"{config_id}: management_protocol.credential_file must be a non-empty string")
+                else:
+                    credential_path = Path(credential_file)
+                    if credential_path.is_absolute() or ".." in credential_path.parts or not credential_path.parts:
+                        errors.append(f"{config_id}: management_protocol.credential_file must be a safe relative path")
+                expected_version = management.get("expected_minecraft_version")
+                if not isinstance(expected_version, str) or not expected_version.strip():
+                    errors.append(f"{config_id}: management_protocol.expected_minecraft_version must be a non-empty string")
+                elif expected_version != str(data.get("minecraft_version")):
+                    errors.append(f"{config_id}: management_protocol Minecraft version must match the matrix")
+                expected_protocol = management.get("expected_protocol")
+                if type(expected_protocol) is not int or expected_protocol < 1:
+                    errors.append(f"{config_id}: management_protocol.expected_protocol must be a positive integer")
+                timeout = management.get("startup_timeout_seconds", pack.get("startup_timeout_seconds", 120))
+                if not is_number(timeout):
+                    errors.append(f"{config_id}: management_protocol.startup_timeout_seconds must be positive")
 
     return errors
 

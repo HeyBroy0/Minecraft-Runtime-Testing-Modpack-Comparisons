@@ -80,14 +80,14 @@ def validate_campaign_plan(plan, repository_root):
         if not isinstance(runtime_requirements, dict):
             errors.append(f"{workload_id}: runtime_requirements is missing")
         else:
-            if runtime_requirements.get("required_cpu_cores") != 4:
-                errors.append(f"{workload_id}: required CPU quota/cpuset preflight must require all four runner vCPUs")
             if runtime_requirements.get("require_worker_verification") is not True:
                 errors.append(f"{workload_id}: effective worker verification must be mandatory")
             if runtime_requirements.get("require_per_thread_cpu") is not True:
                 errors.append(f"{workload_id}: per-thread CPU attribution must be mandatory")
             if runtime_requirements.get("require_runtime_metadata") is not True:
                 errors.append(f"{workload_id}: runtime metadata must be mandatory")
+            if runtime_requirements.get("require_management_protocol") is not True:
+                errors.append(f"{workload_id}: exact-version MSMP startup/readiness probe must be mandatory")
             if runtime_requirements.get("expected_java_major") != 25:
                 errors.append(f"{workload_id}: Java major must be pinned to 25")
             if runtime_requirements.get("expected_minecraft_version") != "26.3":

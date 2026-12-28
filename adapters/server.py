@@ -33,6 +33,12 @@ if __package__ in (None, ""):
         verify_effective_worker_count,
         read_thread_cpu_snapshot,
     )
+    from minecraft_management import (
+        ManagementProtocolError,
+        ManagementProtocolUnavailable,
+        read_credentials,
+        wait_for_server,
+    )
 else:
     from .pack_hash import sha256_directory
     from .runtime_support import (
@@ -44,6 +50,12 @@ else:
         validate_runtime_metadata,
         verify_effective_worker_count,
         read_thread_cpu_snapshot,
+    )
+    from .minecraft_management import (
+        ManagementProtocolError,
+        ManagementProtocolUnavailable,
+        read_credentials,
+        wait_for_server,
     )
 
 
@@ -648,6 +660,16 @@ def main():
     if server_root != work.resolve() and work.resolve() not in server_root.parents:
         raise ValueError("server_root must remain inside the extracted archive.")
 
+    runtime_requirements = scenario.get("runtime_requirements", {})
+    if not isinstance(runtime_requirements, dict):
+        raise ValueError("scenario.runtime_requirements must be an object")
+
+    management_protocol_spec = pack.get("management_protocol")
+    if management_protocol_spec is not None and not isinstance(management_protocol_spec, dict):
+        raise ValueError("server_pack.management_protocol must be an object")
+    if runtime_requirements.get("require_management_protocol") is True and not management_protocol_spec:
+        raise RuntimeError("runtime requirements demand MSMP readiness, but server_pack.management_protocol is not configured")
+
     runtime_overlay_specs = config.get("runtime_overlays", [])
     if not isinstance(runtime_overlay_specs, list):
         raise ValueError("configuration.runtime_overlays must be an array")
@@ -655,9 +677,6 @@ def main():
         apply_runtime_overlay(server_root, overlay)
         for overlay in runtime_overlay_specs
     ]
-    runtime_requirements = scenario.get("runtime_requirements", {})
-    if not isinstance(runtime_requirements, dict):
-        raise ValueError("scenario.runtime_requirements must be an object")
     if runtime_requirements.get("require_worker_verification") is True and not runtime_overlay_results:
         raise RuntimeError("runtime gate requires a candidate-specific worker overlay")
     runtime_telemetry_spec = scenario.get("runtime_telemetry")
@@ -733,6 +752,7 @@ def main():
     benchmark_thread_start_snapshot = None
     benchmark_thread_end_snapshot = None
     runtime_metadata = None
+    management_status = None
     effective_worker_counts = []
     runtime_events = []
     runtime_telemetry_result = None
@@ -749,9 +769,25 @@ def main():
     region_chunks_before_benchmark = None
     region_chunks_after_shutdown = None
     try:
-        startup_lines = wait_for_pattern(
-            lines, ready_pattern, timeout, process, "server readiness"
-        )
+        if management_protocol_spec:
+            credentials = read_credentials(
+                server_root,
+                management_protocol_spec.get("credential_file", "mcrt-management.json"),
+            )
+            management_status = wait_for_server(
+                credentials,
+                expected_minecraft_version=management_protocol_spec.get(
+                    "expected_minecraft_version", matrix.get("minecraft_version", "26.3")
+                ),
+                expected_protocol=management_protocol_spec.get("expected_protocol", 777),
+                timeout_seconds=float(management_protocol_spec.get("startup_timeout_seconds", timeout)),
+                process=process,
+            )
+            startup_lines = []
+        else:
+            startup_lines = wait_for_pattern(
+                lines, ready_pattern, timeout, process, "server readiness"
+            )
         for overlay_result in runtime_overlay_results:
             effective = verify_effective_worker_count(
                 overlay_result,
@@ -1147,6 +1183,7 @@ def main():
             "workload_completion": runtime_telemetry_result["workload_completion"] if runtime_telemetry_result else None,
             "runtime_events": runtime_events if runtime_telemetry_spec is not None else None,
             "runtime_metadata": runtime_metadata,
+            "management_protocol": management_status,
             "runtime_cpu_preflight": runtime_cpu_preflight,
             "runtime_overlays": runtime_overlay_results,
             "workload_parameters": scenario.get("parameters", {}),

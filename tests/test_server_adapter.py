@@ -437,6 +437,94 @@ class ServerAdapterTests(unittest.TestCase):
                 server.safe_extract(archive, root / "extract")
 
 
+    @patch("adapters.server.wait_for_server")
+    def test_msmp_readiness_gate_uses_private_pack_credentials(self, msmp_mock):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack_dir = root / "pack"
+            pack_dir.mkdir()
+            (pack_dir / "mcrt-management.json").write_text(json.dumps({
+                "host": "127.0.0.1",
+                "port": 25585,
+                "secret": "S" * 40,
+            }), encoding="utf-8")
+            (pack_dir / "mcrt-management.json").chmod(0o600)
+            fake_server = pack_dir / "fake_server.py"
+            fake_server.write_text(
+                "import sys\\n"
+                "print('READY', flush=True)\\n"
+                "for line in sys.stdin:\\n"
+                "    if line.strip() == 'bench': print('MSPT: 4.0', flush=True)\\n"
+                "    if line.strip() == 'stop': break\\n",
+                encoding="utf-8",
+            )
+            digest = server.sha256_directory(pack_dir)
+            msmp_mock.return_value = {
+                "ready": True,
+                "minecraft_version": "26.3",
+                "minecraft_protocol": 777,
+                "started": True,
+                "players": [],
+                "player_count": 0,
+                "probe_elapsed_seconds": 0.01,
+                "protocol": "minecraft-server-management-v3.1.0",
+            }
+            matrix = {
+                "minecraft_version": "26.3",
+                "loader": "fabric",
+                "java_version": "25",
+                "configurations": [{
+                    "id": "baseline",
+                    "server_pack": {
+                        "source_path": "pack",
+                        "sha256": digest,
+                        "server_root": ".",
+                        "start_command": [sys.executable, "fake_server.py"],
+                        "ready_regex": "READY",
+                        "startup_timeout_seconds": 10,
+                        "management_protocol": {
+                            "credential_file": "mcrt-management.json",
+                            "expected_minecraft_version": "26.3",
+                            "expected_protocol": 777,
+                            "startup_timeout_seconds": 10,
+                        },
+                    },
+                }],
+                "scenarios": [{
+                    "id": "msmp-smoke",
+                    "benchmark_command": "bench",
+                    "measurement_timeout_seconds": 10,
+                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"},
+                    "runtime_requirements": {"require_management_protocol": True},
+                }],
+            }
+            matrix_path = root / "matrix.json"
+            matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+            output = root / "results"
+            output.mkdir()
+            env = {
+                "MCRT_RUN_ID": "msmp-0001",
+                "MCRT_CONFIG_ID": "baseline",
+                "MCRT_SCENARIO_ID": "msmp-smoke",
+                "MCRT_OUTPUT_DIR": str(output),
+                "MCRT_MATRIX": str(matrix_path),
+            }
+            with patch.dict(os.environ, env, clear=False):
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    server.main()
+                finally:
+                    os.chdir(previous)
+            msmp_mock.assert_called_once()
+            args = msmp_mock.call_args
+            self.assertEqual(args.args[0]["endpoint"], "ws://127.0.0.1:25585/")
+            self.assertEqual(args.kwargs["expected_protocol"], 777)
+            result = json.loads((output / "msmp-0001.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["management_protocol"]["minecraft_version"], "26.3")
+            self.assertEqual(result["management_protocol"]["minecraft_protocol"], 777)
+            self.assertTrue(result["valid"])
+
     def test_legacy_scenario_marked_blocked_fails_before_pack_download_or_launch(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

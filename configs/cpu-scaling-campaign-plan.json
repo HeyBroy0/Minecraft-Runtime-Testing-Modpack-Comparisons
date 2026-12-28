@@ -1,491 +1,119 @@
 {
   "schema_version": 1,
-  "status": "adapter-side warm-up collection, pinned worker overlays, cgroup preflight, per-thread CPU attribution, and runtime metadata are implemented; campaign remains blocked pending the in-server telemetry/workload bridge, exact-pack smoke tests, full CI on this branch, and guardian EULA approval",
-  "platform": {
-    "minecraft_version": "26.3",
-    "loader": "fabric",
-    "java_version": "25",
-    "runner": "ubuntu-24.04",
-    "runner_vcpus": 4
-  },
+  "status": "native Minecraft 26.3 client implementation added using MCProtocolLib; CI compile, Carpet acknowledgement smoke test, and same-interval server metric handoff remain outstanding",
+  "topology": "dedicated server and protocol-aware client driver on the same four-vCPU Actions runner; loopback-only synthetic networking",
+  "client_levels": [
+    1,
+    5,
+    10
+  ],
   "comparison_groups": [
+    "fabric-server-baseline",
+    "one-network-candidate-after-exact-version-compatibility-is-verified"
+  ],
+  "paired_blocks_per_level": 8,
+  "configurations_per_block": 2,
+  "observations_per_level": 16,
+  "total_observations": 48,
+  "separate_workflow_per_client_level": true,
+  "parameters": {
+    "join_ramp_seconds_per_client": 5,
+    "join_timeout_seconds": 60,
+    "warmup_seconds": 300,
+    "warmup_window_seconds": 30,
+    "warmup_stable_windows_required": 3,
+    "warmup_throughput_tolerance_fraction": 0.05,
+    "measurement_seconds": 180,
+    "jfr_enabled": false,
+    "packet_capture_enabled": false
+  },
+  "client_action_mix": [
     {
-      "id": "workers-1",
-      "worker_count": 1,
-      "role": "paired-block baseline"
+      "id": "movement",
+      "schedule": "repeat a deterministic short movement pattern every 10 seconds",
+      "required_counter": "movement_sequences_completed"
     },
     {
-      "id": "workers-2",
-      "worker_count": 2,
-      "role": "scaling comparison"
+      "id": "hotbar_selection",
+      "schedule": "alternate selected hotbar slots every 30 seconds",
+      "required_counter": "hotbar_selection_cycles_completed"
     },
     {
-      "id": "workers-3",
-      "worker_count": 3,
-      "role": "scaling comparison"
-    },
-    {
-      "id": "workers-4",
-      "worker_count": 4,
-      "role": "four-vCPU saturation point"
+      "id": "block_interaction",
+      "schedule": "activate a known, loaded interactive fixture every 15 seconds",
+      "required_counter": "block_interactions_completed"
     }
   ],
-  "schedule": {
-    "paired_blocks_per_workload": 8,
-    "configurations_per_block": 4,
-    "observations_per_workload": 32,
-    "randomize_configuration_order_within_each_block": true,
-    "same_runner_per_block": true,
-    "fresh_server_process_per_observation": true,
-    "workload_workflows_are_separate_and_sequential": true
-  },
-  "warmup": {
-    "duration_seconds": 300,
-    "window_seconds": 30,
-    "stable_windows_required": 3,
-    "stability_tolerance_fraction": 0.05,
-    "require_non_growing_queue_when_all_queue_samples_are_available": true,
-    "continue_full_duration_after_stability": true,
-    "post_warmup_measurement_seconds": 120
-  },
-  "workloads": [
-    {
-      "id": "c2me-cold-generation",
-      "workflow_id": "c2me-cold-generation",
-      "mod": "C2ME",
-      "modrinth_project_id": "VSNURh3q",
-      "modrinth_version_id": "JlCCrfKD",
-      "version": "0.4.2-alpha.0.134+26.3",
-      "channel": "alpha",
-      "pool_setting": "globalExecutorParallelism",
-      "worker_count_source": "pinned c2me.toml overlay and parsed effective startup/config diagnostic",
-      "work_model": "cold-world-chunk-generation",
-      "warmup_fixture": "disjoint sacrificial target region; no overlap with measurement coordinates",
-      "measurement_fixture": {
-        "requested_chunks": 225,
-        "grid": "15x15",
-        "target_status": "explicit generation completion status, defined per pinned game/mod build",
-        "coordinates": "fixed manifest, empty on restored snapshot",
-        "seed": "fixed campaign world seed"
-      },
-      "required_correctness_checks": [
-        "requested and completed chunk coordinate sets match exactly",
-        "every target reaches the specified completion status",
-        "no target coordinate existed in the restored measurement snapshot",
-        "generation result manifest hash is recorded",
-        "world remains loadable after clean shutdown"
-      ],
-      "reported_phases": [
-        "warmup kinetics",
-        "cold generation throughput",
-        "save/persistence flush duration",
-        "warm reload duration"
-      ],
-      "notes": [
-        "Never substitute force-load acknowledgement or persisted region-table delta for direct chunk completion.",
-        "If 225 chunks do not create meaningful work, increase the fixture in a separate pilot before the confirmatory campaign."
-      ],
-      "runtime_requirements": {
-        "required_cpu_cores": 4,
-        "require_worker_verification": true,
-        "require_per_thread_cpu": true,
-        "required_thread_pools": [
-          "c2me-base"
-        ],
-        "require_runtime_metadata": true,
-        "expected_java_major": 25,
-        "expected_minecraft_version": "26.3"
-      },
-      "telemetry_contract": {
-        "schema_version": 1,
-        "required_counters": [
-          "chunks_requested",
-          "chunks_completed"
-        ],
-        "counter_expectations": {
-          "chunks_requested": 225,
-          "chunks_completed": 225
-        },
-        "required_correctness_checks": [
-          "requested_completed_chunk_coordinate_sets_match",
-          "all_target_chunks_reach_required_status",
-          "target_coordinates_absent_from_restored_snapshot",
-          "world_loadable_after_clean_shutdown"
-        ],
-        "required_hashes": [
-          "generation_result_manifest_sha256",
-          "measurement_world_final_state_sha256"
-        ]
-      },
-      "runtime_status": "blocked-until-pinned-in-server-bridge-emits-required-work-counters-correctness-checks-and-hashes"
-    },
-    {
-      "id": "async-entity-ai",
-      "workflow_id": "async-entity-ai",
-      "mod": "Async",
-      "modrinth_project_id": "vEC2jm6I",
-      "modrinth_version_id": "5tXWKEUf",
-      "version": "0.2.6-hotfix+alpha-26.3",
-      "channel": "alpha",
-      "pool_setting": "maxThreads",
-      "worker_count_source": "pinned Async config overlay and /async stats plus OS thread diagnostics",
-      "work_model": "deterministic-villager-ai",
-      "warmup_fixture": "separate equivalent villager fixture away from measurement entities",
-      "measurement_fixture": {
-        "entity_count": 36,
-        "entity_type": "minecraft:villager",
-        "layout": "fixed 6x6 grid",
-        "ai_action_counter": "required direct completed AI decision/path-step counter or equivalent instrumented action counter"
-      },
-      "required_correctness_checks": [
-        "exact initial entity count and type",
-        "same villager AI goals, POI availability, and navigation constraints",
-        "direct action/path-step counts are present",
-        "no duplicate or missing actions",
-        "deterministic end-state hash or equivalent behavior assertion",
-        "effective Async worker count equals requested count"
-      ],
-      "notes": [
-        "Summon acknowledgements and entity-ticks are exposure metrics, not completed AI work.",
-        "Do not enable async spawn processing in this first pass; hold it constant and disabled."
-      ],
-      "runtime_requirements": {
-        "required_cpu_cores": 4,
-        "require_worker_verification": true,
-        "require_per_thread_cpu": true,
-        "required_thread_pools": [
-          "async"
-        ],
-        "require_runtime_metadata": true,
-        "expected_java_major": 25,
-        "expected_minecraft_version": "26.3"
-      },
-      "telemetry_contract": {
-        "schema_version": 1,
-        "required_counters": [
-          "completed_ai_decisions",
-          "completed_path_steps"
-        ],
-        "required_correctness_checks": [
-          "entity_fixture_matches_reference",
-          "same_ai_goals_and_navigation_constraints",
-          "no_duplicate_or_missing_actions",
-          "final_entity_state_matches_reference_envelope"
-        ],
-        "required_hashes": [
-          "final_entity_state_sha256"
-        ]
-      },
-      "runtime_status": "blocked-until-pinned-in-server-bridge-emits-required-work-counters-correctness-checks-and-hashes"
-    },
-    {
-      "id": "async-random-ticks",
-      "workflow_id": "async-random-ticks",
-      "mod": "Async",
-      "modrinth_project_id": "vEC2jm6I",
-      "modrinth_version_id": "5tXWKEUf",
-      "version": "0.2.6-hotfix+alpha-26.3",
-      "channel": "alpha",
-      "pool_setting": "maxThreads",
-      "worker_count_source": "pinned Async config overlay and /async stats plus OS thread diagnostics",
-      "work_model": "deterministic-random-tick-state-transitions",
-      "warmup_fixture": "independent sacrificial crop/block-state plots",
-      "measurement_fixture": {
-        "seed": "fixed campaign world seed",
-        "area": "fixed 16x16 eligible-block plot within loaded chunks",
-        "random_tick_speed": 3,
-        "initial_state_manifest": "identical state hash for every observation",
-        "transition_counter": "direct count of eligible block-state transitions and final state hash"
-      },
-      "required_correctness_checks": [
-        "initial state manifest matches the reference",
-        "fixed randomTickSpeed and world seed",
-        "direct count of eligible block-state transitions is present",
-        "final state hash matches the accepted correctness envelope",
-        "measurement plot is reset for every observation",
-        "effective Async worker count equals requested count"
-      ],
-      "notes": [
-        "Async random ticks are experimental; keep this scenario separate from entity AI.",
-        "A same-seed world does not imply identical random-tick outcomes unless the random state and all relevant execution ordering are controlled; define a correctness envelope before performance runs."
-      ],
-      "runtime_requirements": {
-        "required_cpu_cores": 4,
-        "require_worker_verification": true,
-        "require_per_thread_cpu": true,
-        "required_thread_pools": [
-          "async"
-        ],
-        "require_runtime_metadata": true,
-        "expected_java_major": 25,
-        "expected_minecraft_version": "26.3"
-      },
-      "telemetry_contract": {
-        "schema_version": 1,
-        "required_counters": [
-          "eligible_block_state_transitions"
-        ],
-        "required_correctness_checks": [
-          "initial_state_manifest_matches_reference",
-          "random_tick_speed_and_seed_match",
-          "final_state_matches_correctness_envelope",
-          "measurement_plot_reset_confirmed"
-        ],
-        "required_hashes": [
-          "initial_state_sha256",
-          "final_state_sha256"
-        ]
-      },
-      "runtime_status": "blocked-until-pinned-in-server-bridge-emits-required-work-counters-correctness-checks-and-hashes"
-    }
+  "required_metrics": [
+    "successful_joins",
+    "join_time_p50_seconds",
+    "join_time_p95_seconds",
+    "rtt_sample_count",
+    "rtt_p50_ms",
+    "rtt_p95_ms",
+    "rtt_p99_ms",
+    "rtt_max_ms",
+    "packets_in_per_second",
+    "packets_out_per_second",
+    "wire_bytes_in_per_second",
+    "wire_bytes_out_per_second",
+    "unexpected_disconnects",
+    "client_action_scheduler_lag_p95_ms",
+    "client_driver_cpu_seconds",
+    "server_cpu_seconds",
+    "server_peak_rss_bytes",
+    "server_mspt_p50",
+    "server_mspt_p95",
+    "actions_expected",
+    "actions_completed",
+    "measurement_start_epoch_ms",
+    "measurement_end_epoch_ms"
   ],
-  "campaign_totals": {
-    "workflows": 3,
-    "observations_per_workflow": 32,
-    "total_observations": 96,
-    "baseline_interpretation": "1 worker is the within-mod scaling baseline; this plan does not include a vanilla-without-mod comparison group."
-  },
-  "runtime_telemetry_contract": {
-    "marker_prefix": "MCRT_TELEMETRY_V1 ",
-    "schema_version": 1,
-    "warmup_duration_seconds": 300,
-    "window_seconds": 30,
-    "windows_per_observation": 10,
-    "stable_windows_required": 3,
-    "stability_tolerance_fraction": 0.05,
-    "post_warmup_duration_seconds": 120,
-    "bridge_event_types": [
-      "warmup_window",
-      "post_warmup",
-      "workload_completion"
+  "validity_rules": [
+    "each client must contribute at least 10 protocol-level keepalive RTT samples",
+    "aggregate RTT sample count must exactly equal the sum of per-client sample counts",
+    "each client's completed action count must equal that client's expected action count; aggregate action counts must equal per-client sums",
+    "every client reaches the Minecraft play state",
+    "all clients complete the same deterministic action schedule",
+    "no unexpected disconnects",
+    "RTT is measured from protocol-level keepalive request/response samples",
+    "aggregate and per-client percentiles are finite and monotonic",
+    "server and client CPU are recorded separately",
+    "randomized blocks, not packets or RTT samples, are the independent statistical unit"
+  ],
+  "interpretation_limits": [
+    "This is loopback load, not internet latency or geographically distributed networking.",
+    "The client driver shares the four-vCPU runner with the server; report both CPU budgets and host pressure.",
+    "Do not claim network-mod improvements until the candidate is pinned and the client driver completes real login/configuration/play sessions.",
+    "Do not use a TCP-only load generator as a Minecraft client.",
+    "client_action_scheduler_lag_p95_ms is scheduled executor cadence delay, not Netty event-loop lag"
+  ],
+  "minimum_rtt_samples_per_client": 10,
+  "driver_status": "native-protocol-client-implementation-added-pending-ci-and-isolated-server-smoke-test",
+  "driver_blockers": [
+    "Compile and smoke-test the driver against the published MCProtocolLib 26.3-4 artifact on Java 25",
+    "Load the pinned Carpet 26.3 acknowledgement app and verify movement, hotbar and block-interaction callbacks in a disposable loopback server",
+    "Connect server CPU, peak RSS and MSPT p50/p95 observations from the exact same measurement interval instead of manually supplied metrics",
+    "Run the full 1-, 5- and 10-client paired campaign after the isolated server smoke test",
+    "A concurrent server-side sampler must publish CPU/RSS/MSPT metrics with exact measurement-window timestamps; the client now waits for and validates that file, but the sampler is not yet implemented."
+  ],
+  "driver_requirements": {
+    "client_levels": [
+      1,
+      5,
+      10
     ],
-    "adapter_generated_event_types": [
-      "runtime_config"
+    "minimum_rtt_samples_per_client": 10,
+    "required_phases": [
+      "startup",
+      "status_handshake",
+      "login",
+      "play_state",
+      "workload",
+      "telemetry",
+      "graceful_shutdown"
     ],
-    "notes": [
-      "The server adapter requires these events but does not synthesize gameplay work counters.",
-      "warmup_commands must be implemented by a pinned in-server workload/telemetry bridge; do not substitute idle sleep or /tick sprint.",
-      "A run is rejected if any window, direct counter, correctness barrier, SHA-256 hash, or post-warm-up record is missing."
-    ]
-  },
-  "runtime_overlay_specs": {
-    "c2me-cold-generation": {
-      "1": {
-        "mod_id": "c2me-base",
-        "expected_version": "0.4.2-alpha.0.134+26.3",
-        "config_path": "config/c2me.toml",
-        "worker_setting": "globalExecutorParallelism",
-        "worker_verification_regex": "Global Executor Parallelism: (?P<workers>\\d+) configured,",
-        "worker_thread_prefix": "c2me-worker-",
-        "worker_count": 1,
-        "overlay_file": "configs/runtime-overlays/c2me/workers-1.toml",
-        "settings": {
-          "version": 3,
-          "globalExecutorParallelism": 1
-        }
-      },
-      "2": {
-        "mod_id": "c2me-base",
-        "expected_version": "0.4.2-alpha.0.134+26.3",
-        "config_path": "config/c2me.toml",
-        "worker_setting": "globalExecutorParallelism",
-        "worker_verification_regex": "Global Executor Parallelism: (?P<workers>\\d+) configured,",
-        "worker_thread_prefix": "c2me-worker-",
-        "worker_count": 2,
-        "overlay_file": "configs/runtime-overlays/c2me/workers-2.toml",
-        "settings": {
-          "version": 3,
-          "globalExecutorParallelism": 2
-        }
-      },
-      "3": {
-        "mod_id": "c2me-base",
-        "expected_version": "0.4.2-alpha.0.134+26.3",
-        "config_path": "config/c2me.toml",
-        "worker_setting": "globalExecutorParallelism",
-        "worker_verification_regex": "Global Executor Parallelism: (?P<workers>\\d+) configured,",
-        "worker_thread_prefix": "c2me-worker-",
-        "worker_count": 3,
-        "overlay_file": "configs/runtime-overlays/c2me/workers-3.toml",
-        "settings": {
-          "version": 3,
-          "globalExecutorParallelism": 3
-        }
-      },
-      "4": {
-        "mod_id": "c2me-base",
-        "expected_version": "0.4.2-alpha.0.134+26.3",
-        "config_path": "config/c2me.toml",
-        "worker_setting": "globalExecutorParallelism",
-        "worker_verification_regex": "Global Executor Parallelism: (?P<workers>\\d+) configured,",
-        "worker_thread_prefix": "c2me-worker-",
-        "worker_count": 4,
-        "overlay_file": "configs/runtime-overlays/c2me/workers-4.toml",
-        "settings": {
-          "version": 3,
-          "globalExecutorParallelism": 4
-        }
-      },
-      "modrinth_version_id": "JlCCrfKD"
-    },
-    "async-entity-ai": {
-      "1": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 1,
-        "overlay_file": "configs/runtime-overlays/async/entity-ai-workers-1.toml",
-        "settings": {
-          "maxThreads": 1,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": false
-        }
-      },
-      "2": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 2,
-        "overlay_file": "configs/runtime-overlays/async/entity-ai-workers-2.toml",
-        "settings": {
-          "maxThreads": 2,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": false
-        }
-      },
-      "3": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 3,
-        "overlay_file": "configs/runtime-overlays/async/entity-ai-workers-3.toml",
-        "settings": {
-          "maxThreads": 3,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": false
-        }
-      },
-      "4": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 4,
-        "overlay_file": "configs/runtime-overlays/async/entity-ai-workers-4.toml",
-        "settings": {
-          "maxThreads": 4,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": false
-        }
-      },
-      "modrinth_version_id": "5tXWKEUf"
-    },
-    "async-random-ticks": {
-      "1": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 1,
-        "overlay_file": "configs/runtime-overlays/async/random-ticks-workers-1.toml",
-        "settings": {
-          "maxThreads": 1,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": true
-        }
-      },
-      "2": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 2,
-        "overlay_file": "configs/runtime-overlays/async/random-ticks-workers-2.toml",
-        "settings": {
-          "maxThreads": 2,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": true
-        }
-      },
-      "3": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 3,
-        "overlay_file": "configs/runtime-overlays/async/random-ticks-workers-3.toml",
-        "settings": {
-          "maxThreads": 3,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": true
-        }
-      },
-      "4": {
-        "mod_id": "async",
-        "expected_version": "0.2.6-hotfix+alpha-26.3",
-        "config_path": "config/async.toml",
-        "worker_setting": "maxThreads",
-        "worker_verification_regex": "Initialized Pool with (?P<workers>\\d+) threads",
-        "worker_thread_prefix": "Async-Tick-Pool-Thread-",
-        "worker_count": 4,
-        "overlay_file": "configs/runtime-overlays/async/random-ticks-workers-4.toml",
-        "settings": {
-          "maxThreads": 4,
-          "disabled": false,
-          "enableAsyncSpawn": false,
-          "enableAsyncRandomTicks": true
-        }
-      },
-      "modrinth_version_id": "5tXWKEUf"
-    }
-  },
-  "workload_completion_contracts": {
-    "redstone": {
-      "status": "blocked-no-runtime-emitter",
-      "required_counters": [
-        "observer_activations"
-      ],
-      "required_correctness_checks": [
-        "all_observer_pairs_activated",
-        "activation_count_matches_scheduled_work",
-        "final_redstone_state_matches_reference"
-      ],
-      "required_hashes": [
-        "redstone_fixture_state_sha256"
-      ],
-      "notes": [
-        "Block-placement acknowledgements and TPS do not prove redstone activations or completed redstone work."
-      ]
-    }
-  },
-  "runtime_overlay_projection": {
-    "description": "The selected overlay object is passed as a one-element configuration.runtime_overlays array to adapters/server.py for each scheduled observation.",
-    "select_by": "workload id plus requested worker_count",
-    "paths_are_repository_relative": true,
-    "do_not_assume_campaign_plan_is_automatically_consumed": true
+    "rtt_source": "vanilla Minecraft KeepAlive timestamp echoed by the server; derive a loopback-only symmetric RTT estimate from the server wall-clock timestamp delta",
+    "forbidden_substitute": "TCP connection-only load generator"
   }
 }

@@ -20,6 +20,8 @@ def valid_payload(client_count=5):
         })
     return {
         "schema_version": 1,
+        "measurement_start_epoch_ms": 1_800_000_000_000,
+        "measurement_end_epoch_ms": 1_800_000_180_000,
         "expected_client_count": client_count,
         "minimum_rtt_samples_per_client": 10,
         "successful_joins": client_count,
@@ -37,9 +39,9 @@ def valid_payload(client_count=5):
             "rtt_max_ms": 40.0,
             "packets_in_per_second": 100.0,
             "packets_out_per_second": 110.0,
-            "payload_bytes_in_per_second": 12000.0,
-            "payload_bytes_out_per_second": 14000.0,
-            "client_event_loop_lag_p95_ms": 2.0,
+            "wire_bytes_in_per_second": 12000.0,
+            "wire_bytes_out_per_second": 14000.0,
+            "client_action_scheduler_lag_p95_ms": 2.0,
             "client_driver_cpu_seconds": 5.0,
             "server_cpu_seconds": 20.0,
             "server_peak_rss_bytes": 500000000,
@@ -88,6 +90,19 @@ class NetworkDriverContractTests(unittest.TestCase):
         payload["per_client"][0]["actions_completed"] = 99
         errors = validate_result(payload)
         self.assertTrue(any("per_client[0].actions_completed" in error for error in errors))
+
+    def test_measurement_interval_timestamps_are_required_and_ordered(self):
+        payload = valid_payload()
+        payload.pop("measurement_start_epoch_ms")
+        self.assertTrue(any(
+            "measurement_start_epoch_ms" in error for error in validate_result(payload)
+        ))
+
+        payload = valid_payload()
+        payload["measurement_end_epoch_ms"] = payload["measurement_start_epoch_ms"]
+        self.assertTrue(any(
+            "must be after" in error for error in validate_result(payload)
+        ))
 
     def test_nonmonotonic_rtt_percentiles_are_rejected(self):
         payload = valid_payload()
