@@ -197,11 +197,18 @@ public final class McrtTelemetry {
         }
         if (currentWorkload.equals("c2me-cold-generation")) {
             checks.put("generated_target_count_matches_manifest",
-                    after.chunksGenerated() - before.chunksGenerated() == McrtCounters.targetChunkCount());
+                    after.uniqueTargetChunksGenerated() - before.uniqueTargetChunksGenerated()
+                            == McrtCounters.targetChunkCount());
+            checks.put("all_targets_reach_required_status",
+                    after.uniqueTargetChunksLoaded() - before.uniqueTargetChunksLoaded()
+                            == McrtCounters.targetChunkCount());
         }
         if (currentWorkload.equals("c2me-chunk-loading")) {
             checks.put("loaded_target_count_matches_manifest",
-                    after.chunksLoadCompleted() - before.chunksLoadCompleted() >= McrtCounters.targetChunkCount());
+                    after.uniqueTargetChunksLoaded() - before.uniqueTargetChunksLoaded()
+                            == McrtCounters.targetChunkCount());
+            checks.put("no_generation_during_measurement",
+                    after.chunksGenerated() == before.chunksGenerated());
         }
         if (currentWorkload.startsWith("worldthreader-")) {
             checks.put("dimension_ticks_observed", after.dimensionTicksCompleted() > before.dimensionTicksCompleted());
@@ -231,11 +238,18 @@ public final class McrtTelemetry {
             case "c2me-cold-generation" -> {
                 values.put("target_manifest_chunks", (long) McrtCounters.targetChunkCount());
                 values.put("chunks_generated", delta(before.chunksGenerated(), after.chunksGenerated()));
-                values.put("chunks_completed", delta(before.chunksGenerated(), after.chunksGenerated()));
+                values.put("unique_target_chunks_generated",
+                        delta(before.uniqueTargetChunksGenerated(), after.uniqueTargetChunksGenerated()));
+                values.put("unique_target_chunks_loaded",
+                        delta(before.uniqueTargetChunksLoaded(), after.uniqueTargetChunksLoaded()));
+                values.put("chunks_completed",
+                        delta(before.chunksLoadCompleted(), after.chunksLoadCompleted()));
             }
             case "c2me-chunk-loading" -> {
                 values.put("target_manifest_chunks", (long) McrtCounters.targetChunkCount());
                 values.put("chunks_load_completed", delta(before.chunksLoadCompleted(), after.chunksLoadCompleted()));
+                values.put("unique_target_chunks_loaded",
+                        delta(before.uniqueTargetChunksLoaded(), after.uniqueTargetChunksLoaded()));
                 values.put("chunks_unloaded", delta(before.chunksUnloaded(), after.chunksUnloaded()));
             }
             case "async-entity-ai" -> {
