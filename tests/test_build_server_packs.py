@@ -244,6 +244,42 @@ class BuildServerPacksTests(unittest.TestCase):
         self.assertEqual(built["configurations"][1]["server_pack"]["source_path"], "candidate-lithium")
         self.assertNotIn("url", built["configurations"][0]["server_pack"])
 
+    def test_runtime_matrix_preserves_profile_worker_overlays(self):
+        overlay = {
+            "mod_id": "c2me-base",
+            "expected_version": "0.4.2-alpha.0.134+26.3",
+            "config_path": "config/c2me.toml",
+            "worker_count": 8,
+            "worker_setting": "globalExecutorParallelism",
+            "settings": {"globalExecutorParallelism": 8},
+            "worker_verification_regex": r"Global Executor Parallelism: (?P<workers>\\d+) configured,",
+            "worker_thread_prefix": "c2me-worker-",
+        }
+        template = {
+            "baseline_config": "baseline",
+            "configurations": [
+                {"id": "baseline", "domains": ["server-tick"]},
+                {"id": "candidate-example", "domains": ["server-tick"]},
+            ],
+            "scenarios": [{"id": "tick-sprint", "domain": "server-tick"}],
+        }
+        config = {
+            "minecraft_version": "26.3",
+            "server_startup_timeout_seconds": 900,
+            "baseline_id": "baseline",
+            "profiles": [{
+                "id": "candidate-worker-8",
+                "template_id": "candidate-example",
+                "mods": [{"name": "C2ME"}],
+                "runtime_overlays": [overlay],
+            }],
+        }
+        built = make_runtime_matrix(template, Path("/tmp"), config, {
+            "baseline": "a" * 64,
+            "candidate-worker-8": "b" * 64,
+        })
+        self.assertEqual(built["configurations"][1]["runtime_overlays"], [overlay])
+
 
 if __name__ == "__main__":
     unittest.main()

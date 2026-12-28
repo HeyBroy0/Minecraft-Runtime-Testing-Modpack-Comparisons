@@ -49,6 +49,11 @@ class CampaignPlanValidationTests(unittest.TestCase):
         errors = validate_campaign_plan(changed, ROOT)
         self.assertTrue(any("redstone must remain blocked" in item for item in errors))
 
+    def test_all_six_worker_levels_validate_for_each_workload(self):
+        for group in self.plan["runtime_overlay_specs"].values():
+            self.assertEqual(set(group) - {"modrinth_version_id"}, {"1", "2", "3", "4", "8", "12"})
+        self.assertEqual(validate_campaign_plan(self.plan, ROOT), [])
+
 
 if __name__ == "__main__":
     unittest.main()

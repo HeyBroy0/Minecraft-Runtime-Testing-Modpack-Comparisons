@@ -1,0 +1,4 @@
+maxThreads = 12
+disabled = false
+enableAsyncSpawn = false
+enableAsyncRandomTicks = false

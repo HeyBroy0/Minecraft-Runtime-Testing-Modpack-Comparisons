@@ -136,6 +136,20 @@ class RuntimeConfigurationValidationTests(unittest.TestCase):
             "required_thread_pools": ["c2me-base"],
         }, "chunk-generation"), [])
 
+    def test_accepts_extended_worker_pool_sizes(self):
+        for workers in (8, 12):
+            overlay = {
+                "mod_id": "c2me-base",
+                "expected_version": "0.4.2-alpha.0.134+26.3",
+                "config_path": "config/c2me.toml",
+                "worker_count": workers,
+                "worker_setting": "globalExecutorParallelism",
+                "settings": {"globalExecutorParallelism": workers},
+                "worker_verification_regex": r"Global Executor Parallelism: (?P<workers>\\d+) configured,",
+                "worker_thread_prefix": "c2me-worker-",
+            }
+            self.assertEqual(validate_runtime_overlay(overlay, f"c2me.worker{workers}"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
