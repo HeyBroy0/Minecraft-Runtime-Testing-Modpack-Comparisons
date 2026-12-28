@@ -850,10 +850,21 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
         if event.get("schema_version") != schema_version:
             errors.append("runtime_config event has the wrong schema_version")
         effective = event.get("effective_worker_count")
-        if type(effective) is not int or effective < 1:
-            errors.append("runtime_config effective_worker_count must be a positive integer")
-        elif effective_worker_counts and effective not in set(effective_worker_counts):
-            errors.append("runtime_config effective_worker_count does not match verified overlay count")
+        if effective is not None:
+            if type(effective) is not int or effective < 1:
+                errors.append("runtime_config effective_worker_count must be a positive integer")
+            elif effective_worker_counts and effective not in set(effective_worker_counts):
+                errors.append("runtime_config effective_worker_count does not match verified overlay count")
+        else:
+            factor = event.get("concurrency_factor")
+            if not isinstance(factor, str) or not factor:
+                errors.append("runtime_config requires an effective_worker_count or explicit concurrency_factor")
+            if spec.get("concurrency_factor") != factor:
+                errors.append("runtime_config concurrency_factor does not match workload specification")
+            level = event.get("concurrency_level")
+            expected_level = spec.get("concurrency_level")
+            if expected_level is not None and level != expected_level:
+                errors.append("runtime_config concurrency_level does not match requested workload level")
 
     completion_result = None
     if len(completion) == 1:
