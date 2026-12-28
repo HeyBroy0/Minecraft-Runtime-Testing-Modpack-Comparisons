@@ -12,7 +12,7 @@ Configurations intentionally run sequentially in one job. Do not fan comparison 
 
 All Minecraft-capable workflows require the live parent/legal-guardian authorization variable `MCRT_GUARDIAN_EULA_APPROVED=true`. Every run checks its current value and proceeds only when it is exactly `true`. Changing/deleting it blocks subsequent runs. See [Parent / Guardian Approval](parent-guardian-approval.md).
 
-**Krypton is user-blocked.** PR #9 proposes removing it from the active suite profile, but the PR is not merged at the last check. Do not dispatch `configs/server-build-suite.json` while it still contains the blocked Krypton pin.
+**Krypton remains user-blocked** and is excluded from active build profiles. PR #9 merged; verify the current config's `excluded_candidates` and active profiles before dispatch. Do not reintroduce Krypton without explicit user authorization.
 
 ## Inputs for the recommended build workflow
 

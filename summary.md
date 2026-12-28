@@ -1,65 +1,46 @@
 # Current project status
 
-This file describes the current repository state and unresolved work. It is not a campaign log; historical measurements, per-run data, and comparison findings belong in [results](results/README.md). Start with [Information.md](Information.md) for default AI context.
+This is the state of the current PR #11 branch, not a campaign history. Read [Information.md](Information.md) for the short entry point; historical measurements are indexed in [results](results/README.md).
 
-## Implemented
+## Implemented on this branch
 
-| Component | Current repository state |
-|---|---|
-| Pack construction | Builds matched baseline/candidate Fabric server packs from pinned, checked-in definitions; exact versions and artifact identities live in `configs/`. |
-| Workload definitions | Four selectable dedicated-server workloads: synthetic tick sprint, entity AI, redstone clock, and chunk generation. |
-| Scheduling and isolation | Seeded randomized paired blocks; configurations run sequentially on one worker; each observation gets a fresh server process and isolated state. |
-| Server adapter | Startup/readiness, setup acknowledgements, work-count assertions, measured commands, structured output/logs, safe archive handling, and process shutdown. |
-| Measurement | Startup/setup/measurement timing; process-tree CPU, RSS, threads, page faults, context switches and I/O; host fingerprint; cgroup-v2 CPU/memory pressure data where available. |
-| Analysis | Valid/invalid run handling, per-configuration summaries, paired block differences, reports, reliability analysis, and work-equivalence outputs. |
-| Tooling | Local GitHub CLI dispatchers and a validated AI request-commit route for starting the existing workflows. |
-| Approval | Minecraft-capable workflows retain the live, fail-closed parent/legal-guardian approval check. |
+| Area | Implementation | Validation boundary |
+|---|---|---|
+| Existing server pipeline | Pinned matched packs, four selectable workloads, randomized paired blocks, isolated fresh server process per observation, result analysis. | Historical hosted campaigns exist; some workload counters remain proxies. |
+| Warm-up collector | Ten contiguous 30-second windows in a 300-second workload warm-up, three stable windows within 5%, then a separate 120-second post-warm-up interval. | Adapter collector/schema is implemented. It does not synthesize gameplay events; an exact-version in-server bridge must emit direct work counters, correctness checks, and hashes. |
+| CPU/resource checks | cgroup-v2 quota/effective cpuset, process affinity, cgroup pressure/throttling, and Linux per-thread CPU accounting. | Code/tests cover parsing and fail-closed validation. Runtime target allocation still needs exact-pack smoke validation. |
+| Worker profiles | Pinned C2ME and Async overlays for 1–4 workers; exact mod/version and effective worker-pool verification. | Config/schema/diagnostic contracts are validated; worker workloads have not run end to end. |
+| Runtime identity/readiness | Hardware/JVM/server/mod/JAR/overlay metadata and Minecraft Server Management Protocol 3.1.0 readiness for 26.3. | Adapter/build integration and tests pass; exact-pack live smoke remains. |
+| Native network client | Java 25 client using GeyserMC MCProtocolLib 26.3-4 (wire protocol 777); login/config/play, Player Loaded, teleport/keepalive, movement, hotbar, and block interaction. | Maven package and tests pass. No live Minecraft server handshake/action smoke has run. |
+| Carpet instrumentation | Pinned Carpet 26.3 script acknowledges movement/hotbar/block activation and emits timestamped tick MSPT samples. | Static/API and parser tests pass; live script output is not yet verified against a server. |
+| Network server sampler | Same-window Linux /proc CPU/RSS and Carpet per-tick MSPT. Atomic client measurement markers; samples bounded to the client interval. | Unit-tested and contract-validated; the sidecar has not been exercised against a live server. |
 
-The implementation details, source paths, artifact schema, metric semantics, and tooling decisions are in [Agent implementation reference](docs/agent-implementation-reference.md).
+Latest verified CI for this branch: [Actions run #52265965524](https://github.com/HeyBroy0/Minecraft-Runtime-Testing-Modpack-Comparisons/actions/runs/52265965524) passed **160 Python tests**, Python compilation, server/config validation, sample schedule generation, Java 25 setup, Maven packaging, and artifact upload. This proves software/contract checks only.
 
-## Current validation and limitations
+## Evidence that already exists
 
-The pipeline has been exercised on hosted runners across all four implemented workload classes. The redstone setup-acknowledgement race has been fixed; the corrected setup smoke test passed. This verifies the declared placement, force-load, and synthetic-tick checks—not physical redstone pulse/update throughput. Historical results and all sample counts are in [results](results/README.md).
+The earlier four-workload pipeline produced committed reports and hosted-runner artifacts. The results index records 108/108 successful reliability-study observations, three 396-observation workload screens for tick-sprint/entity-AI/chunk-generation, and a corrected 99/99 redstone setup smoke. Those redstone checks verify placement/force-load/tick acknowledgements—not direct pulse throughput. See [results index](results/README.md) and its linked reports.
 
-Important measurement limitations remain:
+No existing result should be relabelled as a measurement of PR #11's new warm-up, CPU-scaling, or real-client networking features.
 
-- Entity-count/exposure checks do not directly count AI decisions or pathfinding work.
-- Redstone setup acknowledgements do not directly count pulses or updates.
-- Force-load acknowledgements and persisted Anvil region-table deltas are not direct timed chunk-completion counters.
-- Process-tree totals do not identify per-thread CPU use or isolate the Minecraft Server thread.
-- Derived MSPT display precision is not instrument accuracy; JFR is diagnostic and can perturb measurements.
-- Hosted-runner measurements are not measurements of a local target machine. Compare arms within a campaign/host.
+## Blockers — do not dispatch
 
-## Warm-up, multithreaded workloads, and network test readiness
+1. **Network live smoke:** install the exact pinned Carpet 26.3 JAR on a disposable MC 26.3 server bound only to 127.0.0.1, in offline mode, with max-players=10; verify login/Player Loaded, all three action acknowledgements, and timestamped tick records. Then run one-observation checks at 1, 5, and 10 clients.
+2. **Server workload bridge:** provide exact-version direct AI decision/path-step counts, random-tick state-transition counts, observer activation/pulse counts, and chunk-generation completion manifests/barriers plus correctness hashes. Current exposure/setup proxies are insufficient.
+3. **Exact pack validation:** run one-observation smoke checks for pinned server builds and worker overlays; independently pin expected release SHA-256 values rather than merely recording observed hashes.
+4. **Campaign-level authorization:** retain the live per-run guardian/EULA gate. The connected GitHub interface cannot verify its value. No campaign was dispatched and no EULA acceptance was performed in PR #11.
 
-The feature branch `analysis/warmup-parallel-network-prep` adds a warm-up analysis schema and reporting path. If a run artifact includes versioned 30-second warm-up windows, the analyzer derives first-60-second and first-300-second work, time-to-steady-state, stabilized throughput, and separate post-warm-up metrics. The Markdown report lists warm-up convergence per configuration. This is **analysis support only**: `adapters/server.py` does not yet produce those warm-up windows or direct candidate-specific work counters.
+Additional constraints: the network driver's keepalive figure is a same-host symmetric-path estimate, not independent client RTT or internet latency. Server RSS peak is the maximum sample observed at 50 ms intervals, not an instantaneous kernel high-water mark. Fabrolia remains incompatible with the current 26.3 matrix pending a compatible build; ScalableLux is a separate lighting workload.
 
-The branch also adds a design-only C2ME/Async campaign plan: three separate workloads, 1/2/3/4 pool settings, eight paired blocks, 32 observations each, 96 total. Candidate pins are C2ME `JlCCrfKD` and Async `5tXWKEUf`; both are alpha. Profile-specific configuration overlays and runtime pool verification still need implementation before execution. See [CPU scaling plan](configs/cpu-scaling-campaign-plan.json).
+## Canonical locations
 
-Dimension/region work specifications cover Worldthreader fixed-total and fixed-per-dimension work models, Fabrolia islands, and ScalableLux light-update regions. Their tests validate design arithmetic and schema only. Fabrolia's currently published Fabric files target Minecraft 26.4/26.4.1, while this repository's pack matrix is 26.3; do not mix versions. See [parallel workload designs](docs/parallel-workload-designs.md).
+- Campaign/worker definitions: [cpu-scaling-campaign-plan.json](configs/cpu-scaling-campaign-plan.json)
+- Network plan and telemetry thresholds: [network-test-plan.json](configs/network-test-plan.json)
+- Runtime overlays: configs/runtime-overlays/
+- Network driver and Carpet script: network-driver/
+- Network sampling/validation: [network_server_sampler.py](scripts/network_server_sampler.py), [run_network_driver.py](scripts/run_network_driver.py), [network_driver_contract.py](scripts/network_driver_contract.py)
+- Runtime adapter and telemetry validation: [server.py](adapters/server.py), [runtime_support.py](adapters/runtime_support.py)
+- Current docs routing: [docs index](docs/README.md)
+- Decision and PR history: [design decisions](docs/design-decisions.md)
 
-The network plan proposes 1/5/10 clients, eight paired blocks per client level, 16 observations per level and 48 total, with protocol-level RTT, action completion, and client/server resource metrics. The current harness has no protocol-aware Minecraft client driver or client lifecycle adapter. The new result validator is offline contract validation only. See [network benchmark harness](docs/network-benchmark-harness.md).
-
-**No new multithread or network benchmark has been dispatched.** The live repository Actions variable `MCRT_GUARDIAN_EULA_APPROVED` cannot be read through the connected GitHub interface, and Minecraft workflows must fail closed unless it equals `true` for every run. Never bypass or modify this gate.
-
-**Krypton is user-blocked and is excluded from active suite and mod-variability build profiles on `main`.** Do not reintroduce it without explicit user authorization. See [mod inventory](docs/mod-inventory.md) and [design decisions](docs/design-decisions.md).
-
-## Remaining work
-
-1. Merge and validate the warm-up/parallel/network preparation branch only after CI checks pass.
-2. Implement adapter-level 300-second workload warm-up windows and a separate 120-second post-warm-up measurement; preserve cold-start and world-ready timing separately.
-3. Implement and validate profile-specific C2ME/Async config overlays, exact effective worker-count checks, per-thread CPU attribution, and direct completed-work counters before launching their 1/2/3/4 campaigns.
-4. Implement direct per-dimension and per-region work barriers/fixtures; verify Worldthreader actually runs dimension work in parallel and resolve Fabrolia's Minecraft version mismatch.
-5. Implement and exact-version-test a protocol-aware Minecraft client driver and client orchestration before running network capacity tests.
-6. Enforce and record actual CPU quota/cpuset preflight. Treat settings above available runner CPU allocation as oversubscription, not scaling.
-
-## Task-specific references and data locations
-
-- Implementation paths, current build/workflow method, tool choices, metrics, and artifact layout: [agent implementation reference](docs/agent-implementation-reference.md).
-- Benchmark validity, pairing, and statistics: [benchmark protocol](docs/benchmark-protocol.md).
-- Workload setup and process/resource telemetry: [multi-workload protocol](docs/multi-workload-benchmarks.md).
-- CPU/thread scaling and candidate designs: [multithreaded protocol](docs/multithreaded-benchmarks.md).
-- AI dispatch and local/manual operation: [AI workflow access](docs/ai-workflow-access.md), [GitHub-only readiness](docs/github-only-readiness.md).
-- Approval and revocation: [parent/guardian guide](docs/parent-guardian-approval.md).
-
-Curated, versioned reports are committed under `results/`. Raw per-run JSON, logs, schedules, host/build metadata, and generated analysis remain in GitHub Actions artifacts. Server packs and generated worlds are not uploaded. Do not use this file as a substitute for the relevant report when interpreting measured data.
+Raw per-run JSON/logs, generated schedules, build manifests, and host metadata remain in GitHub Actions artifacts. Curated reports are committed under results/; generated packs and worlds are not uploaded.

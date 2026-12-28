@@ -1,32 +1,34 @@
 # Documentation index
 
-Documentation is task-scoped. Start with [Information.md](../Information.md); load only the references needed for the task. This folder contains instructions, protocols, implementation references, and decision records—not benchmark result reports.
+Start with [Information.md](../Information.md). Read only the task reference required; this index is a router, not a document to preload.
 
 ## Task routing
 
-| Task | Canonical reference |
+| Need | Read |
 |---|---|
-| Implementation map, source paths, artifact/data locations, metric semantics, tooling | [Agent implementation reference](agent-implementation-reference.md) |
-| Randomization, pairing, validity, statistics, worker controls | [Benchmark protocol](benchmark-protocol.md) |
-| Workload IDs, setup, telemetry, JFR, reliability study | [Multi-workload protocol](multi-workload-benchmarks.md) |
-| Automated drift, autocorrelation, host-resource diagnostics, and false-discovery controls | [Benchmark analysis](benchmark-analysis.md) |
-| Runner drift, cgroup telemetry, CPU allocation, parallel-workload designs | [Multithreaded benchmarks](multithreaded-benchmarks.md) · [Dimension and region workload designs](parallel-workload-designs.md) |
-| Warm-up kinetics, convergence, and post-warm-up reporting | [Warm-up measurement protocol](warmup-measurement-protocol.md) |
-| Public Actions quotas, per-job limits, cutoff and artifact recovery | [GitHub Actions runtime](github-actions-runtime.md) |
-| Dispatch from an AI GitHub integration | [AI workflow access](ai-workflow-access.md) |
-| Local GitHub CLI use, manual workflows, archive-based setup | [GitHub-only readiness](github-only-readiness.md) |
-| Guardian approval, terms review, and revocation | [Parent/guardian approval](parent-guardian-approval.md) |
-| Candidate inventory, exclusions, and research questions | [Mod inventory](mod-inventory.md) |
-| Exact comparison arms, pins, and compatibility scope | [Gluon comparison scope](gluon-comparison-scope.md) |
-| Future workloads and local test environments | [Future testing scope](future-testing-scope.md) |
-| Real-client networking contract (design only) | [Network benchmark harness](network-benchmark-harness.md) |
-| Implementation rationale, accepted decisions, and repository-change provenance | [Design decisions](design-decisions.md) |
+| Source paths, tools, artifacts, metrics, implementation flow | [Agent implementation reference](agent-implementation-reference.md) |
+| Experimental validity, paired blocks, randomization, statistics | [Benchmark protocol](benchmark-protocol.md) |
+| Existing workload setup, telemetry, JFR, reliability runs | [Multi-workload protocol](multi-workload-benchmarks.md) |
+| Drift, autocorrelation, runner diagnostics, false-discovery controls | [Benchmark analysis](benchmark-analysis.md) |
+| Warm-up windows, convergence, post-warm-up interval | [Warm-up protocol](warmup-measurement-protocol.md) |
+| Worker scaling and CPU allocation | [Multithreaded protocol](multithreaded-benchmarks.md) · [Parallel workload designs](parallel-workload-designs.md) · [CPU campaign plan](../configs/cpu-scaling-campaign-plan.json) |
+| Network client, Carpet telemetry, server sidecar, smoke gates | [Network harness](network-benchmark-harness.md) · [network-driver setup/run guide](../network-driver/README.md) · [network plan](../configs/network-test-plan.json) |
+| AI-connected dispatch and selected workloads | [AI workflow access](ai-workflow-access.md) |
+| Local CLI, manual workflows, archive inputs | [GitHub-only readiness](github-only-readiness.md) |
+| Actions timeout, cutoffs, artifact recovery | [Actions runtime](github-actions-runtime.md) |
+| Parent/guardian authorization and revocation | [Approval guide](parent-guardian-approval.md) |
+| Mod candidate research and exclusions | [Mod inventory](mod-inventory.md) |
+| Gluon arms and compatibility scope | [Gluon comparison scope](gluon-comparison-scope.md) |
+| Future workloads and local environments | [Future testing scope](future-testing-scope.md) |
+| Accepted rationale and PR/commit history | [Design decisions](design-decisions.md) |
+| How to edit, split, consolidate, and verify docs | [Documentation maintenance](documentation-maintenance.md) |
 
-## Current state and evidence
+## State and evidence
 
-- [Current project status](../summary.md) — implemented components, constraints, current proposals, and remaining work. Not a campaign history.
-- [Benchmark results index](../results/README.md) — curated measurements, campaign history, validity notes, and source Actions artifacts.
+- [Current status](../summary.md) is authoritative for implementation and blockers.
+- [Results index](../results/README.md) is authoritative for committed measurements and report history.
+- configs/ contains machine-readable plans/contracts; use them as the schema source where documented.
 
 ## Source-of-truth rules
 
-Implementation claims come from code, tests, workflows, and checked-in configs. Measurement claims come from raw Actions artifacts and the report for that campaign. Protocol docs explain methods and limitations; they do not prove a planned test ran. PR descriptions record proposed changes until merged. Do not load all references for a routine task.
+Code, tests, workflows, and configs define implementation. Raw Actions artifacts and their report define measurements. Protocol docs define method, not proof of execution. A PR describes proposed changes until merged. Never infer a successful live test from green CI.
