@@ -1,0 +1,78 @@
+name: PR14 campaign schedule and Fabric runtime build
+
+on:
+  push:
+    branches:
+      - work/parallel-mod-campaigns-pr14
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - work/in-server-workload-emitters
+  workflow_dispatch:
+    inputs:
+      campaign:
+        description: Campaign schedule family to validate
+        required: true
+        default: all
+        type: choice
+        options: [all, c2me, async, worldthreader, scalablelux]
+
+permissions:
+  contents: read
+
+jobs:
+  campaign-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned harness dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Validate plan, expand runs, and execute unit tests
+        run: |
+          python -m compileall -q scripts adapters tests
+          python scripts/validate_parallel_campaign_plan.py configs/parallel-mod-campaign-plan.json
+          mkdir -p results
+          python scripts/parallel_campaign_schedule.py configs/parallel-mod-campaign-plan.json --output results/parallel-campaign-schedule.json
+          python -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr14-campaign-schedule-${{ github.run_id }}
+          path: results/parallel-campaign-schedule.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  fabric-runtime-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Enforce live guardian authorization before resolving Minecraft artifacts
+        env:
+          MCRT_GUARDIAN_EULA_APPROVED: ${{ vars.MCRT_GUARDIAN_EULA_APPROVED }}
+        shell: bash
+        run: |
+          if [[ "$MCRT_GUARDIAN_EULA_APPROVED" != "true" ]]; then
+            echo "::error::Minecraft dependency resolution is blocked because the live MCRT_GUARDIAN_EULA_APPROVED Actions variable is not exactly true."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.0"
+      - name: Compile the 26.3 Fabric telemetry mod
+        working-directory: mcrt-fabric-runtime
+        run: gradle --no-daemon clean build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcrt-fabric-runtime-${{ github.run_id }}
+          path: mcrt-fabric-runtime/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 90
