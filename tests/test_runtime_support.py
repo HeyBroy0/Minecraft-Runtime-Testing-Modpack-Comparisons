@@ -287,9 +287,11 @@ class RuntimeSupportTests(unittest.TestCase):
         # Simulate a server that advances only 12 game ticks per real second.
         for event in events:
             if event.get("event_type") == "warmup_window":
-                event["server_tick_end"] = event["server_tick_start"] + 360
+                event["server_tick_start"] = event["index"] * 360
+                event["server_tick_end"] = (event["index"] + 1) * 360
             elif event.get("event_type") == "post_warmup":
-                event["server_tick_end"] = event["server_tick_start"] + 1440
+                event["server_tick_start"] = 3600
+                event["server_tick_end"] = 5040
         result = validate_runtime_telemetry(events, spec, [3])
         self.assertTrue(result["valid"], result["errors"])
         self.assertEqual(result["metrics"]["warmup_real_elapsed_seconds"], 300.0)
