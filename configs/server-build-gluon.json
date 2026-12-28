@@ -72,5 +72,12 @@
         }
       ]
     }
-  ]
+  ],
+  "management_server": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 25585,
+    "minecraft_protocol": 777,
+    "startup_timeout_seconds": 120
+  }
 }

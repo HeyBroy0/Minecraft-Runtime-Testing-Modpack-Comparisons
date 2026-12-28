@@ -1,7 +1,9 @@
 import hashlib
 import json
 import os
+import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -265,14 +267,24 @@ class ServerAdapterTests(unittest.TestCase):
             self.assertTrue((output / "r0001.server.log").is_file())
 
 
-    def test_end_to_end_with_local_pack_directory(self):
+    def test_runtime_overlay_is_applied_and_worker_count_is_verified(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             pack_dir = root / "pack"
-            pack_dir.mkdir()
+            mods_dir = pack_dir / "mods"
+            mods_dir.mkdir(parents=True)
+            with zipfile.ZipFile(mods_dir / "async.jar", "w") as archive:
+                archive.writestr("fabric.mod.json", json.dumps({
+                    "schemaVersion": 1,
+                    "id": "async",
+                    "version": "0.2.6-hotfix+alpha-26.3",
+                    "name": "Async",
+                }))
+
             fake_server = pack_dir / "fake_server.py"
             fake_server.write_text(
                 "import sys\n"
+                "print('Initialized Pool with 2 threads', flush=True)\n"
                 "print('READY', flush=True)\n"
                 "for line in sys.stdin:\n"
                 "    if line.strip() == 'bench': print('MSPT: 3.5', flush=True)\n"
@@ -282,23 +294,41 @@ class ServerAdapterTests(unittest.TestCase):
             digest = server.sha256_directory(pack_dir)
             matrix = {
                 "configurations": [{
-                    "id": "baseline",
+                    "id": "async-worker-2",
                     "server_pack": {
                         "source_path": "pack",
                         "sha256": digest,
                         "server_root": ".",
-                        "start_command": ["python", "fake_server.py"],
+                        "start_command": [__import__("sys").executable, "fake_server.py"],
                         "ready_regex": "READY",
                         "startup_timeout_seconds": 10
-                    }
+                    },
+                    "runtime_overlays": [{
+                        "mod_id": "async",
+                        "expected_version": "0.2.6-hotfix+alpha-26.3",
+                        "config_path": "config/async.toml",
+                        "worker_count": 2,
+                        "worker_setting": "maxThreads",
+                        "settings": {
+                            "maxThreads": 2,
+                            "disabled": False,
+                            "enableAsyncSpawn": False,
+                            "enableAsyncRandomTicks": False
+                        },
+                        "worker_verification_regex": r"Initialized Pool with (?P<workers>\d+) threads",
+                        "worker_thread_prefix": "Async-Tick-Pool-Thread-"
+                    }]
                 }],
                 "scenarios": [{
-                    "id": "smoke",
+                    "id": "worker-overlay-smoke",
                     "setup_commands": [],
                     "setup_wait_seconds": 0,
                     "benchmark_command": "bench",
                     "measurement_timeout_seconds": 10,
-                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"}
+                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"},
+                    "runtime_requirements": {
+                        "require_worker_verification": True
+                    }
                 }]
             }
             matrix_path = root / "matrix.json"
@@ -306,9 +336,9 @@ class ServerAdapterTests(unittest.TestCase):
             output = root / "results"
             output.mkdir()
             environment = {
-                "MCRT_RUN_ID": "r0002",
-                "MCRT_CONFIG_ID": "baseline",
-                "MCRT_SCENARIO_ID": "smoke",
+                "MCRT_RUN_ID": "r0003",
+                "MCRT_CONFIG_ID": "async-worker-2",
+                "MCRT_SCENARIO_ID": "worker-overlay-smoke",
                 "MCRT_OUTPUT_DIR": str(output),
                 "MCRT_MATRIX": str(matrix_path)
             }
@@ -319,9 +349,16 @@ class ServerAdapterTests(unittest.TestCase):
                     server.main()
                 finally:
                     os.chdir(previous)
-            result = json.loads((output / "r0002.json").read_text(encoding="utf-8"))
+
+            result = json.loads((output / "r0003.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["runtime_overlays"][0]["worker_count"], 2)
+            self.assertEqual(result["runtime_overlays"][0]["mod_version"], "0.2.6-hotfix+alpha-26.3")
             self.assertEqual(result["metrics"]["mspt"], 3.5)
-            self.assertEqual(result["server_pack_sha256"], digest)
+            overlay_result = result["runtime_overlays"][0]
+            self.assertEqual(overlay_result["config_path"], "config/async.toml")
+            self.assertEqual(overlay_result["settings"]["maxThreads"], 2)
+            self.assertFalse(overlay_result["settings"]["enableAsyncRandomTicks"])
+            self.assertEqual(len(overlay_result["sha256"]), 64)
 
     def test_local_pack_path_must_stay_inside_matrix_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -343,6 +380,154 @@ class ServerAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 server.safe_extract(archive, root / "extract")
 
+
+    @patch("adapters.server.wait_for_server")
+    def test_msmp_readiness_gate_uses_private_pack_credentials(self, msmp_mock):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pack_dir = root / "pack"
+            pack_dir.mkdir()
+            (pack_dir / "mcrt-management.json").write_text(json.dumps({
+                "host": "127.0.0.1",
+                "port": 25585,
+                "secret": "S" * 40,
+            }), encoding="utf-8")
+            (pack_dir / "mcrt-management.json").chmod(0o600)
+            fake_server = pack_dir / "fake_server.py"
+            fake_server.write_text(
+                "\n".join([
+                    "import sys",
+                    "from pathlib import Path",
+                    "Path('fake-server-ready').write_text('ready')",
+                    "print('READY', flush=True)",
+                    "for line in sys.stdin:",
+                    "    if line.strip() == 'bench': print('MSPT: 4.0', flush=True)",
+                    "    if line.strip() == 'stop': break",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            digest = server.sha256_directory(pack_dir)
+            status = {
+                "ready": True,
+                "minecraft_version": "26.3",
+                "minecraft_protocol": 777,
+                "started": True,
+                "players": [],
+                "player_count": 0,
+                "probe_elapsed_seconds": 0.01,
+                "protocol": "minecraft-server-management-v3.1.0",
+            }
+
+            def wait_for_fake_server(credentials, **kwargs):
+                process = kwargs["process"]
+                marker = root / ".work" / "msmp-0001" / "fake-server-ready"
+                deadline = time.monotonic() + 5
+                while not marker.is_file() and time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        log_path = output / "msmp-0001.server.log"
+                        log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else "<no server log>"
+                        raise AssertionError(
+                            f"fake server exited before the management readiness probe "
+                            f"(exit {process.returncode}): {log_text}"
+                        )
+                    time.sleep(0.02)
+                if not marker.is_file():
+                    raise TimeoutError("fake server did not signal readiness to the test")
+                return status
+
+            msmp_mock.side_effect = wait_for_fake_server
+            matrix = {
+                "minecraft_version": "26.3",
+                "loader": "fabric",
+                "java_version": "25",
+                "configurations": [{
+                    "id": "baseline",
+                    "server_pack": {
+                        "source_path": "pack",
+                        "sha256": digest,
+                        "server_root": ".",
+                        "start_command": [sys.executable, "fake_server.py"],
+                        "ready_regex": "READY",
+                        "startup_timeout_seconds": 10,
+                        "management_protocol": {
+                            "credential_file": "mcrt-management.json",
+                            "expected_minecraft_version": "26.3",
+                            "expected_protocol": 777,
+                            "startup_timeout_seconds": 10,
+                        },
+                    },
+                }],
+                "scenarios": [{
+                    "id": "msmp-smoke",
+                    "benchmark_command": "bench",
+                    "measurement_timeout_seconds": 10,
+                    "metric_patterns": {"mspt": r"MSPT: (?P<value>[0-9.]+)"},
+                    "runtime_requirements": {"require_management_protocol": True},
+                }],
+            }
+            matrix_path = root / "matrix.json"
+            matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+            output = root / "results"
+            output.mkdir()
+            env = {
+                "MCRT_RUN_ID": "msmp-0001",
+                "MCRT_CONFIG_ID": "baseline",
+                "MCRT_SCENARIO_ID": "msmp-smoke",
+                "MCRT_OUTPUT_DIR": str(output),
+                "MCRT_MATRIX": str(matrix_path),
+            }
+            with patch.dict(os.environ, env, clear=False):
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    server.main()
+                finally:
+                    os.chdir(previous)
+            msmp_mock.assert_called_once()
+            args = msmp_mock.call_args
+            self.assertEqual(args.args[0]["endpoint"], "ws://127.0.0.1:25585/")
+            self.assertEqual(args.kwargs["expected_protocol"], 777)
+            result = json.loads((output / "msmp-0001.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["management_protocol"]["minecraft_version"], "26.3")
+            self.assertEqual(result["management_protocol"]["minecraft_protocol"], 777)
+            self.assertTrue(result["valid"])
+
+    def test_legacy_scenario_marked_blocked_fails_before_pack_download_or_launch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            matrix = {
+                "configurations": [{
+                    "id": "candidate",
+                    "server_pack": {
+                        "url": "https://example.invalid/not-downloaded.zip",
+                        "sha256": "0" * 64,
+                        "start_command": ["bash", "start.sh"]
+                    }
+                }],
+                "scenarios": [{
+                    "id": "redstone-clock",
+                    "dispatch_blocked": True,
+                    "dispatch_block_reason": "no direct activation emitter",
+                }]
+            }
+            matrix_path = root / "matrix.json"
+            matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
+            environment = {
+                "MCRT_RUN_ID": "blocked-redstone",
+                "MCRT_CONFIG_ID": "candidate",
+                "MCRT_SCENARIO_ID": "redstone-clock",
+                "MCRT_OUTPUT_DIR": str(root / "results"),
+                "MCRT_MATRIX": str(matrix_path),
+            }
+            with patch.dict(os.environ, environment, clear=False):
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    with self.assertRaisesRegex(RuntimeError, "blocked from dispatch"):
+                        server.main()
+                finally:
+                    os.chdir(previous)
+            self.assertFalse((root / ".cache" / "server-packs").exists())
 
 if __name__ == "__main__":
     unittest.main()

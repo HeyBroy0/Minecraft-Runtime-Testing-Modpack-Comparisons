@@ -106,7 +106,10 @@
       ],
       "work_metric_expectations": {
         "villagers_summoned_confirmed": "villager_count"
-      }
+      },
+      "dispatch_blocked": true,
+      "dispatch_block_reason": "direct AI decision/path-step counters and deterministic correctness barriers are not emitted by the pinned server runtime",
+      "runtime_completion_status": "blocked-no-in-server-telemetry-bridge"
     },
     {
       "id": "redstone-clock",
@@ -180,7 +183,10 @@
         "chunks_force_loaded": "forceload_chunks",
         "observer_blocks_placed_confirmed": "observer_count"
       },
-      "setup_timeout_seconds": 60
+      "setup_timeout_seconds": 60,
+      "dispatch_blocked": true,
+      "dispatch_block_reason": "observer activation counters and final redstone-state correctness barriers are not implemented",
+      "runtime_completion_status": "blocked-no-in-server-telemetry-bridge"
     },
     {
       "id": "chunk-generation",
@@ -216,7 +222,10 @@
       },
       "work_metric_expectations": {
         "chunks_force_loaded": "chunks_requested"
-      }
+      },
+      "dispatch_blocked": true,
+      "dispatch_block_reason": "direct completed chunk-coordinate/status counters and generation manifest hashes are not implemented",
+      "runtime_completion_status": "blocked-no-in-server-telemetry-bridge"
     }
   ],
   "configurations": [

@@ -23,8 +23,40 @@ from pathlib import Path
 if __package__ in (None, ""):
     # Direct execution (python adapters/server.py) puts this directory on sys.path.
     from pack_hash import sha256_directory
+    from runtime_support import (
+        apply_runtime_overlay,
+        collect_runtime_metadata,
+        thread_cpu_deltas,
+        validate_cpu_preflight,
+        validate_runtime_telemetry,
+        validate_runtime_metadata,
+        verify_effective_worker_count,
+        read_thread_cpu_snapshot,
+    )
+    from minecraft_management import (
+        ManagementProtocolError,
+        ManagementProtocolUnavailable,
+        read_credentials,
+        wait_for_server,
+    )
 else:
     from .pack_hash import sha256_directory
+    from .runtime_support import (
+        apply_runtime_overlay,
+        collect_runtime_metadata,
+        thread_cpu_deltas,
+        validate_cpu_preflight,
+        validate_runtime_telemetry,
+        validate_runtime_metadata,
+        verify_effective_worker_count,
+        read_thread_cpu_snapshot,
+    )
+    from .minecraft_management import (
+        ManagementProtocolError,
+        ManagementProtocolUnavailable,
+        read_credentials,
+        wait_for_server,
+    )
 
 
 def safe_extract(archive, destination):
@@ -519,7 +551,7 @@ def read_cgroup_snapshot(pid):
     return snapshot
 
 
-def add_cgroup_interval_metrics(metrics, start_snapshot, end_snapshot):
+def add_cgroup_interval_metrics(metrics, start_snapshot, end_snapshot, prefix="benchmark_cgroup"):
     """Add cgroup quota, throttling, CPU-pressure, and memory-event deltas."""
     if not start_snapshot or not end_snapshot:
         return
@@ -533,7 +565,7 @@ def add_cgroup_interval_metrics(metrics, start_snapshot, end_snapshot):
     for output, source in static_fields.items():
         value = start_snapshot.get(source)
         if isinstance(value, (int, float)):
-            metrics[f"benchmark_cgroup_{output}"] = value
+            metrics[f"{prefix}_{output}"] = value
     delta_fields = {
         "cpu_usage_seconds": ("cpu_usage_usec", 1_000_000),
         "cpu_user_seconds": ("cpu_user_usec", 1_000_000),
@@ -552,11 +584,11 @@ def add_cgroup_interval_metrics(metrics, start_snapshot, end_snapshot):
         before = start_snapshot.get(source)
         after = end_snapshot.get(source)
         if isinstance(before, (int, float)) and isinstance(after, (int, float)):
-            metrics[f"benchmark_cgroup_{output}"] = max(0, after - before) / scale
+            metrics[f"{prefix}_{output}"] = max(0, after - before) / scale
     current_start = start_snapshot.get("memory_current_bytes")
     current_end = end_snapshot.get("memory_current_bytes")
     if isinstance(current_start, (int, float)) and isinstance(current_end, (int, float)):
-        metrics["benchmark_cgroup_memory_current_delta_bytes"] = (
+        metrics[f"{prefix}_memory_current_delta_bytes"] = (
             current_end - current_start
         )
 
@@ -602,6 +634,16 @@ def main():
     scenario = next((x for x in matrix["scenarios"] if x["id"] == scenario_id), None)
     if config is None or scenario is None:
         raise ValueError(f"Unknown config/scenario: {config_id}/{scenario_id}")
+    if "dispatch_blocked" in scenario and type(scenario["dispatch_blocked"]) is not bool:
+        raise ValueError(f"Scenario {scenario_id!r} dispatch_blocked must be boolean")
+    legacy_uninstrumented = {"entity-ai", "redstone-clock", "chunk-generation"}
+    if scenario.get("dispatch_blocked") is True or scenario_id in legacy_uninstrumented:
+        reason = scenario.get("dispatch_block_reason") or (
+            "direct workload counters and correctness barriers are not implemented"
+        )
+        raise RuntimeError(
+            f"Benchmark scenario {scenario_id!r} is blocked from dispatch: {reason}"
+        )
     pack = config.get("server_pack") or {}
     cache = Path(".cache/server-packs")
     pack_source, pack_kind = obtain_pack(pack, cache, matrix_path)
@@ -617,6 +659,57 @@ def main():
     server_root = (work / pack.get("server_root", ".")).resolve()
     if server_root != work.resolve() and work.resolve() not in server_root.parents:
         raise ValueError("server_root must remain inside the extracted archive.")
+
+    runtime_requirements = scenario.get("runtime_requirements", {})
+    if not isinstance(runtime_requirements, dict):
+        raise ValueError("scenario.runtime_requirements must be an object")
+
+    management_protocol_spec = pack.get("management_protocol")
+    if management_protocol_spec is not None and not isinstance(management_protocol_spec, dict):
+        raise ValueError("server_pack.management_protocol must be an object")
+    if runtime_requirements.get("require_management_protocol") is True and not management_protocol_spec:
+        raise RuntimeError("runtime requirements demand MSMP readiness, but server_pack.management_protocol is not configured")
+
+    runtime_overlay_specs = config.get("runtime_overlays", [])
+    if not isinstance(runtime_overlay_specs, list):
+        raise ValueError("configuration.runtime_overlays must be an array")
+    runtime_overlay_results = [
+        apply_runtime_overlay(server_root, overlay)
+        for overlay in runtime_overlay_specs
+    ]
+    if runtime_requirements.get("require_worker_verification") is True and not runtime_overlay_results:
+        raise RuntimeError("runtime gate requires a candidate-specific worker overlay")
+    runtime_telemetry_spec = scenario.get("runtime_telemetry")
+    if runtime_telemetry_spec is not None:
+        if not isinstance(runtime_telemetry_spec, dict):
+            raise ValueError("scenario.runtime_telemetry must be an object")
+        warmup_commands = runtime_telemetry_spec.get("warmup_commands")
+        if (
+            not isinstance(warmup_commands, list)
+            or not warmup_commands
+            or any(not isinstance(command, str) or not command.strip() for command in warmup_commands)
+        ):
+            raise ValueError("runtime telemetry requires explicit non-empty warmup_commands")
+        if runtime_requirements.get("require_worker_verification") is not True:
+            raise RuntimeError("runtime telemetry campaigns must require verified worker configuration")
+
+    required_cpu_cores = runtime_requirements.get("required_cpu_cores")
+    runtime_cpu_preflight = None
+    if required_cpu_cores is not None:
+        if hasattr(os, "sched_getaffinity"):
+            affinity_count = len(os.sched_getaffinity(0))
+        else:
+            affinity_count = None
+        cgroup_before_start = read_cgroup_snapshot(os.getpid())
+        runtime_cpu_preflight = validate_cpu_preflight(
+            cgroup_before_start, required_cpu_cores, affinity_count
+        )
+        if not runtime_cpu_preflight["valid"]:
+            raise RuntimeError(
+                "CPU/cgroup preflight failed closed: "
+                + "; ".join(runtime_cpu_preflight["errors"])
+            )
+
     start_command = pack.get("start_command")
     if not isinstance(start_command, list) or not start_command:
         raise ValueError("server_pack.start_command must be a non-empty argument array.")
@@ -656,11 +749,91 @@ def main():
     benchmark_cgroup_start_snapshot = None
     benchmark_cgroup_end_snapshot = None
     benchmark_started_monotonic = None
+    benchmark_thread_start_snapshot = None
+    benchmark_thread_end_snapshot = None
+    runtime_metadata = None
+    management_status = None
+    effective_worker_counts = []
+    runtime_events = []
+    runtime_telemetry_result = None
+    runtime_thread_start_snapshot = None
+    runtime_warmup_thread_end_snapshot = None
+    runtime_warmup_process_start = None
+    runtime_warmup_process_end = None
+    runtime_warmup_cgroup_start = None
+    runtime_warmup_cgroup_end = None
+    runtime_warmup_started_monotonic = None
+    runtime_warmup_finished_monotonic = None
+    runtime_warmup_wall_seconds = None
     setup_end_snapshot = None
     region_chunks_before_benchmark = None
     region_chunks_after_shutdown = None
     try:
-        wait_for_pattern(lines, ready_pattern, timeout, process, "server readiness")
+        if management_protocol_spec:
+            credentials = read_credentials(
+                server_root,
+                management_protocol_spec.get("credential_file", "mcrt-management.json"),
+            )
+            management_status = wait_for_server(
+                credentials,
+                expected_minecraft_version=management_protocol_spec.get(
+                    "expected_minecraft_version", matrix.get("minecraft_version", "26.3")
+                ),
+                expected_protocol=management_protocol_spec.get("expected_protocol", 777),
+                timeout_seconds=float(management_protocol_spec.get("startup_timeout_seconds", timeout)),
+                process=process,
+            )
+            startup_lines = []
+        else:
+            startup_lines = wait_for_pattern(
+                lines, ready_pattern, timeout, process, "server readiness"
+            )
+        for overlay_result in runtime_overlay_results:
+            effective = verify_effective_worker_count(
+                overlay_result,
+                startup_lines,
+                lines,
+                process,
+                timeout_seconds=int(runtime_requirements.get("worker_verification_timeout_seconds", 30)),
+            )
+            effective_worker_counts.append(effective)
+        if runtime_telemetry_spec is not None and (
+            len(effective_worker_counts) != len(runtime_overlay_results)
+            or len(set(effective_worker_counts)) != 1
+        ):
+            raise RuntimeError("runtime telemetry requires one unambiguous effective worker count")
+
+        runtime_metadata = collect_runtime_metadata(
+            server_root, process.pid, start_command, runtime_overlay_results
+        )
+        runtime_metadata["server"].update({
+            "minecraft_version": matrix.get("minecraft_version"),
+            "loader": matrix.get("loader"),
+            "expected_java_major": runtime_requirements.get(
+                "expected_java_major", matrix.get("java_version")
+            ),
+            "server_pack_sha256": pack.get("sha256"),
+        })
+        if (
+            runtime_telemetry_spec is not None
+            or runtime_requirements.get("require_runtime_metadata") is True
+        ):
+            metadata_check = validate_runtime_metadata(
+                runtime_metadata,
+                expected_java_major=runtime_requirements.get(
+                    "expected_java_major", matrix.get("java_version")
+                ),
+                expected_minecraft_version=runtime_requirements.get(
+                    "expected_minecraft_version"
+                ),
+                expected_server_pack_sha256=pack.get("sha256"),
+            )
+            runtime_metadata["validation"] = metadata_check
+            if not metadata_check["valid"]:
+                raise RuntimeError(
+                    "required runtime metadata rejected: "
+                    + "; ".join(metadata_check["errors"])
+                )
         startup_seconds = time.monotonic() - started
         setup_started = time.monotonic()
         setup_start_snapshot = read_process_snapshot(process.pid)
@@ -674,6 +847,68 @@ def main():
 
         setup_end_snapshot = read_process_snapshot(process.pid)
         workload_setup_seconds = time.monotonic() - setup_started
+
+        if runtime_telemetry_spec is not None:
+            runtime_thread_start_snapshot = read_thread_cpu_snapshot(process.pid)
+            runtime_warmup_process_start = read_process_snapshot(process.pid)
+            runtime_warmup_cgroup_start = read_cgroup_snapshot(process.pid)
+            runtime_warmup_started_monotonic = time.monotonic()
+            for command in runtime_telemetry_spec["warmup_commands"]:
+                process.stdin.write(command + "\n")
+                process.stdin.flush()
+
+            expected_windows = 10
+            warmup_timeout = float(
+                runtime_telemetry_spec.get("warmup_collection_timeout_seconds", 360)
+            )
+            if warmup_timeout < 300:
+                raise ValueError("warmup_collection_timeout_seconds must be at least 300")
+            warmup_deadline = time.monotonic() + warmup_timeout
+            while sum(
+                1 for event in runtime_events
+                if event.get("event_type") == "warmup_window"
+            ) < expected_windows and time.monotonic() < warmup_deadline:
+                if process.poll() is not None:
+                    raise RuntimeError(
+                        f"server exited during warm-up telemetry (exit {process.returncode})"
+                    )
+                try:
+                    line = lines.get(timeout=min(0.5, max(0.01, warmup_deadline - time.monotonic())))
+                except queue.Empty:
+                    continue
+                if line.startswith("MCRT_TELEMETRY_V1 "):
+                    try:
+                        event = json.loads(line[len("MCRT_TELEMETRY_V1 "):])
+                    except json.JSONDecodeError as exc:
+                        raise RuntimeError(f"invalid structured warm-up telemetry JSON: {exc}") from exc
+                    if not isinstance(event, dict) or event.get("event_type") != "warmup_window":
+                        raise RuntimeError(
+                            "only warmup_window events are accepted before post-warm-up measurement"
+                        )
+                    runtime_events.append(event)
+            if sum(
+                1 for event in runtime_events
+                if event.get("event_type") == "warmup_window"
+            ) != expected_windows:
+                raise TimeoutError("did not receive all ten 30-second warm-up telemetry windows")
+            runtime_warmup_finished_monotonic = time.monotonic()
+            runtime_warmup_thread_end_snapshot = read_thread_cpu_snapshot(process.pid)
+            runtime_warmup_process_end = read_process_snapshot(process.pid)
+            runtime_warmup_cgroup_end = read_cgroup_snapshot(process.pid)
+            runtime_warmup_wall_seconds = (
+                runtime_warmup_finished_monotonic - runtime_warmup_started_monotonic
+            )
+            if runtime_warmup_wall_seconds < 298:
+                raise RuntimeError(
+                    f"warm-up telemetry completed too early ({runtime_warmup_wall_seconds:.2f}s)"
+                )
+            if len(effective_worker_counts) != 1:
+                raise RuntimeError("runtime telemetry requires exactly one verified worker pool")
+            runtime_events.append({
+                "schema_version": 1,
+                "event_type": "runtime_config",
+                "effective_worker_count": effective_worker_counts[0],
+            })
 
         benchmark_commands = scenario.get("benchmark_commands")
         if benchmark_commands is None:
@@ -689,6 +924,11 @@ def main():
         region_chunks_before_benchmark = count_persisted_region_chunks(server_root)
         benchmark_start_snapshot = read_process_snapshot(process.pid)
         benchmark_cgroup_start_snapshot = read_cgroup_snapshot(process.pid)
+        benchmark_thread_start_snapshot = (
+            read_thread_cpu_snapshot(process.pid)
+            if runtime_requirements.get("require_per_thread_cpu") is True
+            else None
+        )
         benchmark_started_monotonic = time.monotonic()
         benchmark_started = benchmark_started_monotonic
         for command in benchmark_commands:
@@ -702,12 +942,32 @@ def main():
         pending = dict(patterns)
         compiled = {name: re.compile(pattern, re.IGNORECASE) for name, pattern in pending.items()}
         deadline = time.monotonic() + int(scenario.get("measurement_timeout_seconds", 1800))
-        while pending and time.monotonic() < deadline:
+        required_runtime_events = (
+            {"post_warmup", "workload_completion"}
+            if runtime_telemetry_spec is not None else set()
+        )
+        while (
+            (pending or not required_runtime_events.issubset({
+                event.get("event_type") for event in runtime_events
+            }))
+            and time.monotonic() < deadline
+        ):
             if process.poll() is not None:
                 raise RuntimeError(f"Server exited during benchmark (exit {process.returncode}).")
             try:
                 line = lines.get(timeout=0.5)
             except queue.Empty:
+                continue
+            if runtime_telemetry_spec is not None and line.startswith("MCRT_TELEMETRY_V1 "):
+                try:
+                    event = json.loads(line[len("MCRT_TELEMETRY_V1 "):])
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError(f"invalid structured benchmark telemetry JSON: {exc}") from exc
+                if not isinstance(event, dict) or event.get("event_type") not in {
+                    "post_warmup", "workload_completion"
+                }:
+                    raise RuntimeError("unexpected structured telemetry event during post-warm-up measurement")
+                runtime_events.append(event)
                 continue
             for name, pattern in list(compiled.items()):
                 match = pattern.search(line)
@@ -718,8 +978,17 @@ def main():
                     compiled.pop(name, None)
         if pending:
             raise TimeoutError(f"Missing metric output(s): {', '.join(pending)}")
+        if runtime_telemetry_spec is not None and not required_runtime_events.issubset({
+            event.get("event_type") for event in runtime_events
+        }):
+            raise TimeoutError("post-warm-up or workload-completion telemetry event is missing")
         benchmark_end_snapshot = read_process_snapshot(process.pid)
         benchmark_cgroup_end_snapshot = read_cgroup_snapshot(process.pid)
+        benchmark_thread_end_snapshot = (
+            read_thread_cpu_snapshot(process.pid)
+            if runtime_requirements.get("require_per_thread_cpu") is True
+            else None
+        )
         benchmark_finished_monotonic = time.monotonic()
 
         # Derive MSPT from the unrounded integer TPS field instead of the
@@ -738,6 +1007,72 @@ def main():
             metrics[metric_name] = float(scale) / float(source_value)
 
         benchmark_wall_seconds = max(0.0, benchmark_finished_monotonic - benchmark_started_monotonic)
+        if runtime_telemetry_spec is not None:
+            if benchmark_wall_seconds < 118:
+                raise RuntimeError(
+                    f"post-warm-up measurement completed too early ({benchmark_wall_seconds:.2f}s)"
+                )
+            runtime_telemetry_result = validate_runtime_telemetry(
+                runtime_events, runtime_telemetry_spec, effective_worker_counts
+            )
+            if not runtime_telemetry_result["valid"]:
+                raise RuntimeError(
+                    "runtime telemetry rejected: "
+                    + "; ".join(runtime_telemetry_result["errors"])
+                )
+            metrics.update(runtime_telemetry_result["metrics"])
+            for counter_name, counter_value in runtime_telemetry_result["workload_completion"]["counters"].items():
+                metrics[f"direct_work_{counter_name}"] = counter_value
+
+        if runtime_requirements.get("require_per_thread_cpu") is True:
+            worker_prefixes = {
+                item.get("mod_id", "candidate"): item.get("worker_thread_prefix")
+                for item in runtime_overlay_results
+                if item.get("worker_thread_prefix")
+            }
+            warmup_thread_result = thread_cpu_deltas(
+                runtime_thread_start_snapshot,
+                runtime_warmup_thread_end_snapshot,
+                worker_prefixes,
+            )
+            thread_result = thread_cpu_deltas(
+                benchmark_thread_start_snapshot,
+                benchmark_thread_end_snapshot,
+                worker_prefixes,
+            )
+            if not warmup_thread_result["supported"] or not thread_result["supported"]:
+                raise RuntimeError("required per-thread CPU attribution is unsupported")
+            metrics["warmup_thread_cpu_seconds_by_pool"] = warmup_thread_result["cpu_seconds_by_pool"]
+            metrics["warmup_thread_cpu_thread_count"] = warmup_thread_result["matched_thread_count"]
+            metrics["post_warmup_thread_cpu_seconds_by_pool"] = thread_result["cpu_seconds_by_pool"]
+            metrics["post_warmup_thread_cpu_thread_count"] = thread_result["matched_thread_count"]
+            required_pools = runtime_requirements.get("required_thread_pools", [])
+            missing_pools = [
+                pool for pool in required_pools
+                if thread_result["cpu_seconds_by_pool"].get(pool, 0) <= 0
+            ]
+            if missing_pools:
+                raise RuntimeError(
+                    "required per-thread CPU attribution missing worker pool(s): "
+                    + ", ".join(missing_pools)
+                )
+            metrics["benchmark_thread_cpu_attribution_supported"] = 1
+            metrics["benchmark_thread_cpu_seconds_by_pool"] = thread_result["cpu_seconds_by_pool"]
+            metrics["benchmark_thread_cpu_thread_count"] = thread_result["matched_thread_count"]
+            metrics["benchmark_thread_cpu_deltas"] = thread_result["threads"]
+
+        if runtime_warmup_process_start and runtime_warmup_process_end:
+            add_process_interval_metrics(
+                metrics, "warmup_process",
+                runtime_warmup_process_start, runtime_warmup_process_end
+            )
+        if runtime_warmup_cgroup_start and runtime_warmup_cgroup_end:
+            add_cgroup_interval_metrics(
+                metrics, runtime_warmup_cgroup_start, runtime_warmup_cgroup_end,
+                prefix="warmup_cgroup",
+            )
+        if runtime_warmup_wall_seconds is not None:
+            metrics["warmup_collection_wall_seconds"] = runtime_warmup_wall_seconds
         metrics["server_startup_seconds"] = startup_seconds
         metrics["workload_setup_seconds"] = workload_setup_seconds
         add_process_interval_metrics(
@@ -816,7 +1151,26 @@ def main():
                     f"Work-equivalence check {metric_name} expected {expected!r} "
                     f"from parameter {parameter_name}, observed {actual!r}."
                 )
-        metrics["work_checks_passed"] = len(work_checks)
+        if runtime_telemetry_result is not None:
+            for name, value in runtime_telemetry_result["workload_completion"]["counters"].items():
+                work_checks.append({
+                    "metric": name,
+                    "parameter": None,
+                    "expected": None,
+                    "actual": value,
+                    "passed": isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0,
+                    "evidence": "structured workload_completion event",
+                })
+            for name, passed in runtime_telemetry_result["workload_completion"]["correctness_checks"].items():
+                work_checks.append({
+                    "metric": name,
+                    "parameter": None,
+                    "expected": True,
+                    "actual": passed,
+                    "passed": passed is True,
+                    "evidence": "structured correctness barrier",
+                })
+        metrics["work_checks_passed"] = sum(1 for item in work_checks if item["passed"])
         metrics["work_checks_total"] = len(work_checks)
         metrics["jfr_recording_enabled"] = int(jfr_enabled)
         result = {
@@ -825,6 +1179,13 @@ def main():
             "scenario_id": scenario_id,
             "metrics": metrics,
             "work_checks": work_checks,
+            "warmup": runtime_telemetry_result["warmup"] if runtime_telemetry_result else None,
+            "workload_completion": runtime_telemetry_result["workload_completion"] if runtime_telemetry_result else None,
+            "runtime_events": runtime_events if runtime_telemetry_spec is not None else None,
+            "runtime_metadata": runtime_metadata,
+            "management_protocol": management_status,
+            "runtime_cpu_preflight": runtime_cpu_preflight,
+            "runtime_overlays": runtime_overlay_results,
             "workload_parameters": scenario.get("parameters", {}),
             "benchmark_commands": benchmark_commands,
             "elapsed_seconds": round(time.monotonic() - started, 6),
@@ -857,7 +1218,12 @@ def main():
             sampler.add_snapshot(benchmark_end_snapshot)
         for stream in (process.stdin, process.stdout):
             if stream is not None:
-                stream.close()
+                try:
+                    stream.close()
+                except (BrokenPipeError, OSError, ValueError):
+                    # A fast-exiting child may close the pipe before adapter teardown.
+                    # Do not let cleanup obscure the original benchmark error.
+                    pass
         shutil.rmtree(work, ignore_errors=True)
 
         # Each adapter invocation starts one Minecraft child process, so

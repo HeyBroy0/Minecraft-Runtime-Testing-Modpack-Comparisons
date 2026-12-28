@@ -5,7 +5,12 @@ import unittest
 from pathlib import Path
 
 from adapters.pack_hash import sha256_directory
-from scripts.build_server_packs import make_runtime_matrix, select_modrinth_file
+from scripts.build_server_packs import (
+    make_runtime_matrix,
+    prepare_management_server_config,
+    select_modrinth_file,
+    write_server_properties,
+)
 
 
 class BuildServerPacksTests(unittest.TestCase):
@@ -56,6 +61,21 @@ class BuildServerPacksTests(unittest.TestCase):
         self.assertEqual(selected["version_id"], "W9og9eYF")
         self.assertEqual(selected["sha512"], "a" * 128)
 
+    def test_allows_only_explicitly_pinned_alpha_or_beta_versions(self):
+        version = self.modrinth_version()
+        version["version_type"] = "alpha"
+        with self.assertRaisesRegex(ValueError, "allow_prerelease=true"):
+            select_modrinth_file(version, self.expected_mod(), "26.3")
+        pinned = {**self.expected_mod(), "allow_prerelease": True}
+        selected = select_modrinth_file(version, pinned, "26.3")
+        self.assertEqual(selected["version_type"], "alpha")
+
+        version["version_type"] = "beta"
+        self.assertEqual(
+            select_modrinth_file(version, pinned, "26.3")["version_type"],
+            "beta",
+        )
+
     def test_rejects_incompatible_or_non_server_mods(self):
         version = self.modrinth_version()
         version["game_versions"] = ["26.2"]
@@ -78,6 +98,82 @@ class BuildServerPacksTests(unittest.TestCase):
         version["dependencies"] = [{"dependency_type": "required", "project_id": "missing"}]
         with self.assertRaisesRegex(ValueError, "required dependencies"):
             select_modrinth_file(version, self.expected_mod(), "26.3")
+
+    def test_management_server_config_generates_private_loopback_credentials(self):
+        config = {
+            "management_server": {
+                "enabled": True,
+                "host": "127.0.0.1",
+                "port": 25585,
+            }
+        }
+        management = prepare_management_server_config(config)
+        self.assertEqual(len(management["secret"]), 40)
+        self.assertTrue(management["secret"].isalnum())
+        self.assertEqual(management["minecraft_protocol"], 777)
+        self.assertNotEqual(
+            management["secret"],
+            prepare_management_server_config({
+                "management_server": {"enabled": True}
+            })["secret"],
+        )
+
+    def test_management_server_refuses_non_loopback_host(self):
+        with self.assertRaisesRegex(ValueError, "loopback-only"):
+            prepare_management_server_config({
+                "management_server": {"enabled": True, "host": "0.0.0.0"}
+            })
+
+    def test_management_server_writes_secret_outside_pack_manifest(self):
+        import json
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = {
+                "server_properties": {"online-mode": "false"},
+                "management_server": {
+                    "enabled": True, "host": "127.0.0.1", "port": 25585,
+                    "secret": "A" * 40, "minecraft_protocol": 777,
+                    "startup_timeout_seconds": 120,
+                },
+            }
+            write_server_properties(root, config, "42")
+            props = (root / "server.properties").read_text(encoding="utf-8")
+            credentials = json.loads((root / "mcrt-management.json").read_text(encoding="utf-8"))
+            self.assertIn("management-server-enabled=true", props)
+            self.assertIn("management-server-tls-enabled=false", props)
+            self.assertEqual(credentials["secret"], "A" * 40)
+            if hasattr((root / "mcrt-management.json").stat(), "st_mode"):
+                self.assertEqual((root / "mcrt-management.json").stat().st_mode & 0o777, 0o600)
+
+    def test_runtime_matrix_adds_explicit_management_readiness_contract(self):
+        template = {
+            "baseline_config": "baseline",
+            "configurations": [
+                {"id": "baseline", "domains": ["server-tick"]},
+                {"id": "candidate-example", "domains": ["server-tick"]},
+            ],
+            "scenarios": [{"id": "tick-sprint", "domain": "server-tick"}],
+        }
+        config = {
+            "minecraft_version": "26.3",
+            "baseline_id": "baseline",
+            "candidate_template_id": "candidate-example",
+            "server_startup_timeout_seconds": 900,
+            "management_server": {
+                "enabled": True,
+                "minecraft_protocol": 777,
+                "startup_timeout_seconds": 90,
+            },
+            "profiles": [{"id": "candidate-lithium", "mods": [{"name": "Lithium"}]}],
+        }
+        built = make_runtime_matrix(template, Path("/tmp"), config, {
+            "baseline": "a" * 64,
+            "candidate-lithium": "b" * 64,
+        })
+        management = built["configurations"][0]["server_pack"]["management_protocol"]
+        self.assertEqual(management["expected_minecraft_version"], "26.3")
+        self.assertEqual(management["expected_protocol"], 777)
+        self.assertEqual(management["credential_file"], "mcrt-management.json")
 
     def test_runtime_matrix_supports_multiple_candidate_profiles(self):
         template = {

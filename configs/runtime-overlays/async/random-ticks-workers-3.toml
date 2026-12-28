@@ -1,0 +1,5 @@
+# Pinned Async Fabric 26.3 random-tick overlay. Random ticks remain a separate experimental workload.
+maxThreads = 3
+disabled = false
+enableAsyncSpawn = false
+enableAsyncRandomTicks = true

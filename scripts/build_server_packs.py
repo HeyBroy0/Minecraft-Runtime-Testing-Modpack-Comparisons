@@ -6,6 +6,8 @@ checksums, logs and measurement results should be uploaded as workflow artifacts
 """
 import argparse
 import hashlib
+import secrets
+import string
 import json
 import os
 import queue
@@ -135,8 +137,18 @@ def select_modrinth_file(version, expected, minecraft_version):
         raise ValueError("Modrinth version does not belong to the pinned project ID.")
     if version.get("version_number") != expected["version_number"]:
         raise ValueError("Modrinth version number differs from the pinned build config.")
-    if version.get("version_type") != "release":
-        raise ValueError("Only a published Modrinth release can be used in the benchmark candidate.")
+    version_type = version.get("version_type")
+    if version_type == "release":
+        pass
+    elif version_type in {"alpha", "beta"} and expected.get("allow_prerelease") is True:
+        # Prereleases are allowed only when the immutable version ID, project,
+        # version number, game version, loader and file digest are all pinned.
+        pass
+    else:
+        raise ValueError(
+            "Only a stable release is accepted unless this exact prerelease pin "
+            "explicitly sets allow_prerelease=true."
+        )
     if minecraft_version not in version.get("game_versions", []):
         raise ValueError(f"Pinned mod version does not declare Minecraft {minecraft_version} compatibility.")
     if "fabric" not in version.get("loaders", []):
@@ -257,6 +269,30 @@ def bootstrap_world(server_root, log_path, timeout_seconds):
                 stream.close()
 
 
+def prepare_management_server_config(config):
+    """Generate a private, loopback-only MSMP credential for an ephemeral pack."""
+    management = config.get("management_server")
+    if management is None:
+        return None
+    if not isinstance(management, dict) or management.get("enabled") is not True:
+        raise ValueError("management_server must be omitted or set enabled=true")
+    alphabet = string.ascii_letters + string.digits
+    management["host"] = management.get("host", "127.0.0.1")
+    management["port"] = management.get("port", 25585)
+    management["minecraft_protocol"] = management.get("minecraft_protocol", 777)
+    management["startup_timeout_seconds"] = management.get("startup_timeout_seconds", 120)
+    if management["host"] not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("management_server.host must be loopback-only")
+    if type(management["port"]) is not int or not 1 <= management["port"] <= 65535:
+        raise ValueError("management_server.port must be from 1 to 65535")
+    if management["minecraft_protocol"] != 777:
+        raise ValueError("Minecraft 26.3 management profile requires game protocol 777")
+    if type(management["startup_timeout_seconds"]) is not int or management["startup_timeout_seconds"] < 1:
+        raise ValueError("management_server.startup_timeout_seconds must be positive")
+    management["secret"] = "".join(secrets.choice(alphabet) for _ in range(40))
+    return management
+
+
 def write_start_script(server_root, java_heap_gb):
     script = (
         "#!/usr/bin/env bash\n"
@@ -270,10 +306,39 @@ def write_start_script(server_root, java_heap_gb):
 
 
 def write_server_properties(server_root, config, world_seed):
+    root = Path(server_root)
     settings = config.get("server_properties", {})
     settings = {**settings, "level-name": "world", "level-seed": str(world_seed)}
+    management = config.get("management_server")
+    if management is not None:
+        if not isinstance(management, dict) or management.get("enabled") is not True:
+            raise ValueError("management_server must be omitted or set enabled=true")
+        host = management.get("host", "127.0.0.1")
+        port = management.get("port", 25585)
+        secret = management.get("secret")
+        if host not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("management_server.host must be a loopback address")
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError("management_server.port must be from 1 to 65535")
+        if not isinstance(secret, str) or not re.fullmatch(r"[A-Za-z0-9]{40}", secret):
+            raise ValueError("management_server.secret must be exactly 40 alphanumeric characters")
+        settings.update({
+            "management-server-enabled": "true",
+            "management-server-host": host,
+            "management-server-port": str(port),
+            "management-server-secret": secret,
+            "management-server-tls-enabled": "false",
+        })
+        credentials = root / "mcrt-management.json"
+        credentials.write_text(json.dumps({
+            "host": host, "port": port, "secret": secret,
+        }, sort_keys=True) + "\n", encoding="utf-8")
+        try:
+            credentials.chmod(0o600)
+        except OSError:
+            pass
     lines = [f"{key}={value}" for key, value in settings.items()]
-    (Path(server_root) / "server.properties").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / "server.properties").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def write_pack_manifest(server_root, common, mods):
@@ -397,6 +462,22 @@ def make_runtime_matrix(template, output_dir, config, pack_hashes):
         "ready_regex": r"Done \(",
         "startup_timeout_seconds": int(config["server_startup_timeout_seconds"]),
     }
+    management = config.get("management_server")
+    if isinstance(management, dict) and management.get("enabled") is True:
+        common_pack_fields["management_protocol"] = {
+            "credential_file": "mcrt-management.json",
+            "expected_minecraft_version": str(config["minecraft_version"]),
+            "expected_protocol": int(management.get("minecraft_protocol", 777)),
+            "startup_timeout_seconds": int(management.get("startup_timeout_seconds", 120)),
+        }
+    management = config.get("management_server")
+    if isinstance(management, dict) and management.get("enabled") is True:
+        common_pack_fields["management_protocol"] = {
+            "credential_file": "mcrt-management.json",
+            "expected_minecraft_version": str(config["minecraft_version"]),
+            "expected_protocol": int(management.get("minecraft_protocol", 777)),
+            "startup_timeout_seconds": int(management.get("startup_timeout_seconds", 120)),
+        }
     runtime_configs = [{
         "id": baseline_id,
         "description": f"Fabric {config['minecraft_version']} baseline with shared dependencies only.",
@@ -449,6 +530,7 @@ def build(args):
     if not isinstance(common_specs, list):
         raise ValueError("common_mods must be an array.")
     fabric_info = verify_fabric_versions(config)
+    management = prepare_management_server_config(config)
     download_dir = output_dir / "downloads"
     resolved_cache = {}
     common_mod_files = []

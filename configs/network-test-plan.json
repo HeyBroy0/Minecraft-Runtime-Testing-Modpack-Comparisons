@@ -1,8 +1,12 @@
 {
   "schema_version": 1,
-  "status": "design-only; current harness has no real Minecraft client driver",
+  "status": "native Minecraft 26.3 client compiles; same-window server CPU/RSS/MSPT sampler and fail-closed validation are implemented; isolated live-server smoke remains outstanding",
   "topology": "dedicated server and protocol-aware client driver on the same four-vCPU Actions runner; loopback-only synthetic networking",
-  "client_levels": [1, 5, 10],
+  "client_levels": [
+    1,
+    5,
+    10
+  ],
   "comparison_groups": [
     "fabric-server-baseline",
     "one-network-candidate-after-exact-version-compatibility-is-verified"
@@ -26,18 +30,19 @@
   "client_action_mix": [
     {
       "id": "movement",
-      "schedule": "repeat a deterministic short movement path every 10 seconds",
+      "schedule": "repeat a deterministic short movement pattern every 10 seconds",
       "required_counter": "movement_sequences_completed"
     },
     {
-      "id": "inventory",
-      "schedule": "open and close the inventory once every 30 seconds",
-      "required_counter": "inventory_cycles_completed"
+      "id": "hotbar_selection",
+      "schedule": "alternate selected hotbar slots every 30 seconds",
+      "required_counter": "hotbar_selection_cycles_completed"
     },
     {
       "id": "block_interaction",
-      "schedule": "interact with a deterministic fixture once every 15 seconds",
-      "required_counter": "block_interactions_completed"
+      "schedule": "activate a known, loaded interactive fixture every 15 seconds",
+      "required_counter": "block_interactions_completed",
+      "fixture": "single shared lever at the configured coordinates; lever toggles repeatably without a button cooldown"
     }
   ],
   "required_metrics": [
@@ -51,19 +56,29 @@
     "rtt_max_ms",
     "packets_in_per_second",
     "packets_out_per_second",
-    "payload_bytes_in_per_second",
-    "payload_bytes_out_per_second",
+    "wire_bytes_in_per_second",
+    "wire_bytes_out_per_second",
     "unexpected_disconnects",
-    "client_event_loop_lag_p95_ms",
+    "client_action_scheduler_lag_p95_ms",
     "client_driver_cpu_seconds",
     "server_cpu_seconds",
     "server_peak_rss_bytes",
     "server_mspt_p50",
     "server_mspt_p95",
     "actions_expected",
-    "actions_completed"
+    "actions_completed",
+    "measurement_start_epoch_ms",
+    "measurement_end_epoch_ms",
+    "server_mspt_sample_count",
+    "server_rss_sample_count",
+    "server_rss_sampling_interval_ms",
+    "server_cpu_start_skew_ms",
+    "server_cpu_end_skew_ms"
   ],
   "validity_rules": [
+    "each client must contribute at least 10 protocol-level keepalive RTT samples",
+    "aggregate RTT sample count must exactly equal the sum of per-client sample counts",
+    "each client's completed action count must equal that client's expected action count; aggregate action counts must equal per-client sums",
     "every client reaches the Minecraft play state",
     "all clients complete the same deterministic action schedule",
     "no unexpected disconnects",
@@ -76,6 +91,64 @@
     "This is loopback load, not internet latency or geographically distributed networking.",
     "The client driver shares the four-vCPU runner with the server; report both CPU budgets and host pressure.",
     "Do not claim network-mod improvements until the candidate is pinned and the client driver completes real login/configuration/play sessions.",
-    "Do not use a TCP-only load generator as a Minecraft client."
-  ]
+    "Do not use a TCP-only load generator as a Minecraft client.",
+    "client_action_scheduler_lag_p95_ms is scheduled executor cadence delay, not Netty event-loop lag"
+  ],
+  "minimum_rtt_samples_per_client": 10,
+  "driver_status": "native-protocol-client-compiles; server CPU/RSS/MSPT same-window sidecar implemented; isolated live-server smoke pending",
+  "driver_blockers": [
+    "Provision the pinned Carpet 26.3 JAR and a separate offline-mode loopback server; run a live-server login, movement/hotbar/block acknowledgement, and timestamped MSPT smoke test before campaign dispatch.",
+    "Run a one-observation runtime preflight for the 1-, 5-, and 10-client levels; do not start the full paired campaign until every level passes.",
+    "Confirm the expected SHA-256 values for all pinned JARs independently before campaign dispatch.",
+    "Complete the pre-existing server workload instrumentation and guardian/EULA approval gates before any performance campaign is dispatched."
+  ],
+  "driver_requirements": {
+    "client_levels": [
+      1,
+      5,
+      10
+    ],
+    "minimum_rtt_samples_per_client": 10,
+    "required_phases": [
+      "startup",
+      "status_handshake",
+      "login",
+      "play_state",
+      "workload",
+      "telemetry",
+      "graceful_shutdown"
+    ],
+    "rtt_source": "vanilla Minecraft 26.3 monotonic KeepAlive send timestamp echoed by the server; derive a loopback-only symmetric RTT estimate in the shared host monotonic clock domain",
+    "forbidden_substitute": "TCP connection-only load generator",
+    "required_login_packets": [
+      "ServerboundClientInformationPacket",
+      "ServerboundPlayerLoadedPacket"
+    ],
+    "required_server_metrics": [
+      "server_cpu_seconds",
+      "server_peak_rss_bytes",
+      "server_mspt_p50",
+      "server_mspt_p95",
+      "server_mspt_sample_count",
+      "server_rss_sample_count",
+      "server_rss_sampling_interval_ms",
+      "server_cpu_start_skew_ms",
+      "server_cpu_end_skew_ms"
+    ]
+  },
+  "server_metrics_sampler": {
+    "source": "Minecraft Java process /proc counters plus Carpet 26.3 system_info('server_last_tick_times')",
+    "tick_sample_interval_ticks": 5,
+    "minimum_tick_samples": 100,
+    "rss_sample_interval_ms": 50,
+    "maximum_boundary_skew_ms": 250,
+    "output_is_atomic": true,
+    "measurement_window_source": "Java client atomic start/end marker in Unix epoch milliseconds",
+    "limitations": [
+      "RSS peak is the maximum resident-set sample observed at the configured 50 ms sampling interval, not an instantaneous kernel high-water mark.",
+      "MSPT samples are per-tick durations in milliseconds from Carpet, not TPS converted to milliseconds.",
+      "Only server ticks wholly contained in the measurement interval are included.",
+      "The server Java PID and active logs/latest.log must identify the same disposable loopback server instance that accepted the synthetic clients."
+    ]
+  }
 }

@@ -29,5 +29,12 @@
     "project_id": "gvQqBUqZ",
     "version_id": "W9og9eYF",
     "version_number": "mc26.3-0.26.6-fabric"
+  },
+  "management_server": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 25585,
+    "minecraft_protocol": 777,
+    "startup_timeout_seconds": 120
   }
 }

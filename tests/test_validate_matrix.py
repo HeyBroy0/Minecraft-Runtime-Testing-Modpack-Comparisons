@@ -132,6 +132,39 @@ class MatrixValidationTests(unittest.TestCase):
         errors = validate(matrix)
         self.assertTrue(any("safe relative path" in error for error in errors))
 
+    def test_management_protocol_required_by_workload_must_exist_on_every_selected_pack(self):
+        matrix = sample_matrix()
+        matrix["scenarios"][0]["runtime_requirements"] = {
+            "require_management_protocol": True
+        }
+        for config in matrix["configurations"]:
+            config["server_pack"]["management_protocol"] = {
+                "credential_file": "mcrt-management.json",
+                "expected_minecraft_version": "26.3",
+                "expected_protocol": 777,
+                "startup_timeout_seconds": 120,
+            }
+        self.assertEqual(validate(matrix), [])
+
+        matrix["configurations"][1]["server_pack"].pop("management_protocol")
+        errors = validate(matrix)
+        self.assertTrue(any(
+            "configuration candidate requires a server_pack.management_protocol" in error
+            for error in errors
+        ))
+
+    def test_management_protocol_rejects_version_mismatch_and_unsafe_secret_path(self):
+        matrix = sample_matrix()
+        matrix["configurations"][0]["server_pack"]["management_protocol"] = {
+            "credential_file": "../secret.json",
+            "expected_minecraft_version": "26.2",
+            "expected_protocol": 777,
+            "startup_timeout_seconds": 120,
+        }
+        errors = validate(matrix)
+        self.assertTrue(any("safe relative path" in error for error in errors))
+        self.assertTrue(any("must match the matrix" in error for error in errors))
+
     def test_default_readiness_regex_is_valid(self):
         matrix = sample_matrix()
         for config in matrix["configurations"]:

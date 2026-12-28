@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.cache/
+.work/
+build/
+results/
+network-driver/target/
+*.jfr
