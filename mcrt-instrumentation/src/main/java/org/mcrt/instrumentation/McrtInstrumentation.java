@@ -5,14 +5,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 public final class McrtInstrumentation implements ModInitializer {
     @Override
     public void onInitialize() {
-        ServerTickEvents.END_SERVER_TICK.register(server -> McrtCounters.SERVER_TICKS.incrementAndGet());
         ServerChunkEvents.CHUNK_LOAD.register((world, chunk, generated) -> McrtCounters.recordChunkLoad(chunk.getPos(), generated));
         ServerChunkEvents.CHUNK_UNLOAD.register((world, chunk) -> McrtCounters.recordChunkUnload(chunk.getPos()));
 

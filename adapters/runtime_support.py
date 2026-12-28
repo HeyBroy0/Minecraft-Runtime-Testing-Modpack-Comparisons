@@ -728,6 +728,18 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
             "server_tick_start": server_tick_start if type(server_tick_start) is int else None,
             "server_tick_end": server_tick_end if type(server_tick_end) is int else None,
         })
+        for metric_name in ("mspt_mean_ms", "mspt_p50_ms", "mspt_p95_ms", "mspt_p99_ms"):
+            metric_value = event.get(metric_name)
+            if not _finite_nonnegative(metric_value):
+                errors.append(f"warm-up window {index} requires finite non-negative {metric_name}")
+        if type(event.get("mspt_sample_count")) is not int or event["mspt_sample_count"] < 1:
+            errors.append(f"warm-up window {index} requires at least one tick-duration sample")
+        if event.get("tick_measurement_source") != "MinecraftServer.tickServer/System.nanoTime":
+            errors.append(f"warm-up window {index} has an unsupported tick measurement source")
+        jit_available = event.get("jit_compilation_time_ms_available")
+        jit_delta = event.get("jit_compilation_time_ms_delta")
+        if type(jit_available) is not bool or (jit_available and not _finite_nonnegative(jit_delta)):
+            errors.append(f"warm-up window {index} has incomplete JIT compilation telemetry")
 
     warmup_wall_duration = None
     warmup_tick_delta = None
@@ -798,6 +810,17 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
         rate = event.get("throughput_per_second")
         if event.get("schema_version") != schema_version:
             errors.append("post_warmup event has the wrong schema_version")
+        for metric_name in ("mspt_mean_ms", "mspt_p50_ms", "mspt_p95_ms", "mspt_p99_ms"):
+            if not _finite_nonnegative(event.get(metric_name)):
+                errors.append(f"post_warmup requires finite non-negative {metric_name}")
+        if type(event.get("mspt_sample_count")) is not int or event["mspt_sample_count"] < 1:
+            errors.append("post_warmup requires at least one tick-duration sample")
+        if event.get("tick_measurement_source") != "MinecraftServer.tickServer/System.nanoTime":
+            errors.append("post_warmup has an unsupported tick measurement source")
+        jit_available = event.get("jit_compilation_time_ms_available")
+        jit_delta = event.get("jit_compilation_time_ms_delta")
+        if type(jit_available) is not bool or (jit_available and not _finite_nonnegative(jit_delta)):
+            errors.append("post_warmup has incomplete JIT compilation telemetry")
         if not _finite_nonnegative(duration) or abs(duration - 120) > 2.0:
             errors.append("post_warmup duration_seconds must be approximately 120 wall-clock seconds")
         post_monotonic_start_ns = event.get("monotonic_start_ns")

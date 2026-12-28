@@ -7,6 +7,12 @@ import net.minecraft.world.entity.Entity;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.lang.management.CompilationMXBean;
+import java.lang.management.ManagementFactory;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -27,6 +33,9 @@ public final class McrtTelemetry {
     private static volatile long previousBoundaryNanos;
     private static volatile long previousBoundaryTick;
     private static volatile McrtCounters.Snapshot previousSnapshot;
+    private static final ConcurrentLinkedQueue<Long> TICK_DURATION_NANOS = new ConcurrentLinkedQueue<>();
+    private static final ThreadLocal<Long> TICK_START_NANOS = new ThreadLocal<>();
+    private static volatile long previousJitCompilationMillis = -1L;
 
     private McrtTelemetry() {
     }
@@ -39,6 +48,52 @@ public final class McrtTelemetry {
         server = null;
         workload = null;
         warmupWindows = 0;
+        TICK_DURATION_NANOS.clear();
+        previousJitCompilationMillis = currentJitCompilationMillis();
+    }
+
+    public static void beginServerTick() {
+        TICK_START_NANOS.set(System.nanoTime());
+    }
+
+    public static void endServerTick() {
+        Long start = TICK_START_NANOS.get();
+        TICK_START_NANOS.remove();
+        McrtCounters.SERVER_TICKS.incrementAndGet();
+        if (start != null && workload != null) {
+            TICK_DURATION_NANOS.add(System.nanoTime() - start);
+        }
+    }
+
+    private static long currentJitCompilationMillis() {
+        CompilationMXBean bean = ManagementFactory.getCompilationMXBean();
+        return bean != null && bean.isCompilationTimeMonitoringSupported()
+                ? bean.getTotalCompilationTime() : -1L;
+    }
+
+    private static void addRuntimeDistributions(Map<String, Object> event) {
+        List<Long> samples = new ArrayList<>();
+        Long sample;
+        while ((sample = TICK_DURATION_NANOS.poll()) != null) samples.add(sample);
+        Collections.sort(samples);
+        double meanMs = samples.stream().mapToLong(Long::longValue).average().orElse(0.0) / 1_000_000.0;
+        event.put("mspt_sample_count", samples.size());
+        event.put("mspt_mean_ms", meanMs);
+        event.put("mspt_p50_ms", percentileMs(samples, 0.50));
+        event.put("mspt_p95_ms", percentileMs(samples, 0.95));
+        event.put("mspt_p99_ms", percentileMs(samples, 0.99));
+        event.put("tick_measurement_source", "MinecraftServer.tickServer/System.nanoTime");
+        long nowJit = currentJitCompilationMillis();
+        event.put("jit_compilation_time_ms_available", nowJit >= 0);
+        event.put("jit_compilation_time_ms_delta", nowJit >= 0 && previousJitCompilationMillis >= 0
+                ? Math.max(0L, nowJit - previousJitCompilationMillis) : null);
+        previousJitCompilationMillis = nowJit;
+    }
+
+    private static double percentileMs(List<Long> sorted, double quantile) {
+        if (sorted.isEmpty()) return 0.0;
+        int index = (int) Math.ceil(quantile * sorted.size()) - 1;
+        return sorted.get(Math.max(0, Math.min(sorted.size() - 1, index))) / 1_000_000.0;
     }
 
     public static synchronized void startWarmup(MinecraftServer activeServer, String workloadId) {
@@ -51,6 +106,8 @@ public final class McrtTelemetry {
         previousBoundaryNanos = phaseStartNanos;
         previousBoundaryTick = McrtCounters.SERVER_TICKS.get();
         previousSnapshot = McrtCounters.snapshot();
+        previousJitCompilationMillis = currentJitCompilationMillis();
+        TICK_DURATION_NANOS.clear();
         activeTask = TIMER.scheduleAtFixedRate(McrtTelemetry::emitWarmupWindow, 30, 30, TimeUnit.SECONDS);
     }
 
@@ -88,6 +145,7 @@ public final class McrtTelemetry {
         event.put("server_tick_end", endTick);
         event.put("completed_work", completed);
         event.put("throughput_per_second", duration > 0 ? completed / duration : 0.0);
+        addRuntimeDistributions(event);
         emit(event);
         warmupWindows++;
         previousBoundaryNanos = end;
@@ -119,6 +177,7 @@ public final class McrtTelemetry {
         post.put("server_tick_end", endTick);
         post.put("completed_work", completed);
         post.put("throughput_per_second", duration > 0 ? completed / duration : 0.0);
+        addRuntimeDistributions(post);
         emit(post);
 
         currentServer.execute(() -> emitCompletion(currentServer, currentWorkload, before, after));
@@ -194,7 +253,6 @@ public final class McrtTelemetry {
             case "scalablelux-light-transitions" -> {
                 values.put("light_source_transitions", delta(before.lightSourceTransitions(), after.lightSourceTransitions()));
                 values.put("light_update_positions_completed", delta(before.lightUpdatePositionsCompleted(), after.lightUpdatePositionsCompleted()));
-                values.put("light_propagation_barriers_completed", delta(before.lightUpdatePositionsCompleted(), after.lightUpdatePositionsCompleted()));
             }
             case "scalablelux-lighting-worldgen-interaction" -> {
                 values.put("chunks_generated", delta(before.chunksGenerated(), after.chunksGenerated()));
