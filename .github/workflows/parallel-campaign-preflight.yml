@@ -1,6 +1,16 @@
 name: Validate parallel mod campaign readiness
 
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "configs/parallel-mod-campaign-plan.json"
+      - "configs/cpu-scaling-campaign-plan.json"
+      - "configs/runtime-overlays/**"
+      - "scripts/validate_parallel_campaign_plan.py"
+      - "scripts/validate_modpack_lock.py"
+      - "tests/**"
+      - ".github/workflows/parallel-campaign-preflight.yml"
   workflow_dispatch:
     inputs:
       campaign:
