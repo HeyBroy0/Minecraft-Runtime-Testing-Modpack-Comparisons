@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "mcrt_runtime",
+  "version": "${version}",
+  "name": "MCRT Runtime Telemetry",
+  "description": "Server-side monotonic timing and workload instrumentation for reproducible Minecraft runtime benchmarks.",
+  "environment": "server",
+  "entrypoints": { "main": ["org.mcrt.fabric.McrtFabricRuntime"] },
+  "mixins": ["mcrt-runtime.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.3",
+    "fabric-api": "0.169.4+26.3"
+  }
+}

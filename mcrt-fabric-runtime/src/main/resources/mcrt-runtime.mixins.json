@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.mcrt.fabric.mixin",
+  "mixins": [
+    "MinecraftServerTickMixin", "ServerLevelTickMixin", "GoalSelectorMixin",
+    "PathMixin", "RandomTickMixin", "HopperTransferMixin", "ServerChunkCacheMixin",
+    "LevelLightEngineMixin", "ScalableLuxMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}
