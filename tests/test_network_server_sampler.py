@@ -27,6 +27,17 @@ class NetworkServerSamplerTests(unittest.TestCase):
         self.assertEqual([row[1] for row in samples], [105, 110, 115, 120])
         self.assertEqual([row[2] for row in samples], [10.0, 12.5, 15.0, 20.0])
 
+    def test_duplicate_tick_ids_are_counted_once(self):
+        lines = [
+            "MCRT_TICK_V1|1800000001000|10|10.000",
+            "MCRT_TICK_V1|1800000001010|10|11.000",
+            "MCRT_TICK_V1|1800000002000|15|12.000",
+        ]
+        samples = parse_tick_samples(lines, 1_800_000_000_000, 1_800_000_003_000)
+        self.assertEqual([row[1] for row in samples], [10, 15])
+        self.assertEqual([row[2] for row in samples], [11.0, 12.0])
+        self.assertEqual(samples[0][0], 1_800_000_001_010)
+
     def test_tick_sample_parser_ignores_malformed_and_nonfinite_rows(self):
         lines = [
             "MCRT_TICK_V1|1800000001000|1|not-a-number",

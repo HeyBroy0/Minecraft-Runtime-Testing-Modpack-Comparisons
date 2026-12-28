@@ -42,7 +42,7 @@ def require_recent_tick_telemetry(server_log, *, max_age_ms=30_000, now_epoch_ms
 
 def parse_tick_samples(lines, start_epoch_ms, end_epoch_ms):
     """Extract finite positive tick durations from Carpet's timestamped log rows."""
-    samples = []
+    samples_by_tick = {}
     for line in lines:
         match = TICK_SAMPLE.search(line)
         if not match:
@@ -56,8 +56,11 @@ def parse_tick_samples(lines, start_epoch_ms, end_epoch_ms):
         tick_start_epoch_ms = epoch_ms - mspt
         if tick_start_epoch_ms < start_epoch_ms or epoch_ms > end_epoch_ms:
             continue
-        samples.append((epoch_ms, int(match.group("tick")), mspt))
-    return samples
+        tick = int(match.group("tick"))
+        # A script reload could briefly produce two records for the same tick;
+        # retain the latest timestamped report for that tick.
+        samples_by_tick[tick] = (epoch_ms, tick, mspt)
+    return sorted(samples_by_tick.values(), key=lambda sample: sample[0])
 
 
 def percentile(values, fraction):
@@ -181,9 +184,9 @@ def sample_server_metrics(
                 raise TimeoutError("measurement start timestamp was not reached before the sampler deadline")
             time.sleep(0.005)
 
-        sample_start_epoch_ms = int(time.time() * 1000)
         cpu_start_ticks, starttime_identity = read_process_stat(server_pid)
         peak_rss_bytes = read_process_rss_bytes(server_pid)
+        sample_start_epoch_ms = int(time.time() * 1000)
         rss_samples = 1
         next_rss_sample = time.monotonic() + interval_ms / 1000.0
 
@@ -202,14 +205,15 @@ def sample_server_metrics(
                 line = stream.readline()
                 if not line:
                     break
-                tick_lines.append(line)
+                if "MCRT_TICK_V1" in line:
+                    tick_lines.append(line)
             time.sleep(min(0.01, max(0.001, (end_epoch_ms - int(time.time() * 1000)) / 1000.0)))
 
-        sample_end_epoch_ms = int(time.time() * 1000)
         cpu_end_ticks, identity_end = read_process_stat(server_pid)
         if identity_end != starttime_identity:
             raise RuntimeError("server PID was reused before the measurement interval ended")
         peak_rss_bytes = max(peak_rss_bytes, read_process_rss_bytes(server_pid))
+        sample_end_epoch_ms = int(time.time() * 1000)
         rss_samples += 1
         # Allow the final server log write to be flushed before parsing the
         # tick samples that fall within the inclusive measurement boundaries.
@@ -217,7 +221,8 @@ def sample_server_metrics(
         while time.monotonic() < flush_deadline:
             line = stream.readline()
             if line:
-                tick_lines.append(line)
+                if "MCRT_TICK_V1" in line:
+                    tick_lines.append(line)
             else:
                 time.sleep(0.01)
 
