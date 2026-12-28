@@ -20,6 +20,7 @@ public final class McrtCounters {
     public static final AtomicLong LIGHT_UPDATE_POSITIONS_COMPLETED = new AtomicLong();
     public static final AtomicLong LIGHT_SOURCE_TRANSITIONS = new AtomicLong();
     public static final AtomicLong CHUNKS_LOAD_COMPLETED = new AtomicLong();
+    public static final AtomicLong CHUNKS_GENERATED = new AtomicLong();
     public static final AtomicLong CHUNKS_UNLOADED = new AtomicLong();
 
     private static final Set<Long> TARGET_CHUNKS = ConcurrentHashMap.newKeySet();
@@ -37,7 +38,7 @@ public final class McrtCounters {
         TARGET_CHUNKS.clear();
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < width; z++) {
-                TARGET_CHUNKS.add(ChunkPos.asLong(startChunkX + x, startChunkZ + z));
+                TARGET_CHUNKS.add(ChunkPos.pack(startChunkX + x, startChunkZ + z));
             }
         }
     }
@@ -51,12 +52,15 @@ public final class McrtCounters {
     }
 
     public static boolean isTargetChunk(ChunkPos pos) {
-        return TARGET_CHUNKS.isEmpty() || TARGET_CHUNKS.contains(pos.toLong());
+        return TARGET_CHUNKS.isEmpty() || TARGET_CHUNKS.contains(pos.pack());
     }
 
-    public static void recordChunkLoad(ChunkPos pos) {
+    public static void recordChunkLoad(ChunkPos pos, boolean generated) {
         if (isTargetChunk(pos)) {
             CHUNKS_LOAD_COMPLETED.incrementAndGet();
+            if (generated) {
+                CHUNKS_GENERATED.incrementAndGet();
+            }
         }
     }
 
@@ -91,8 +95,11 @@ public final class McrtCounters {
 
     public static long completedWork(String workload, Snapshot before, Snapshot after) {
         return switch (workload) {
-            case "c2me-cold-generation", "scalablelux-lighting-worldgen-interaction" ->
-                    delta(before.chunksLoadCompleted(), after.chunksLoadCompleted());
+            case "c2me-cold-generation" ->
+                    delta(before.chunksGenerated(), after.chunksGenerated());
+            case "scalablelux-lighting-worldgen-interaction" ->
+                    delta(before.chunksGenerated(), after.chunksGenerated())
+                            + delta(before.lightUpdatePositionsCompleted(), after.lightUpdatePositionsCompleted());
             case "c2me-chunk-loading" ->
                     delta(before.chunksLoadCompleted(), after.chunksLoadCompleted());
             case "async-entity-ai", "worldthreader-villager-ai" ->
@@ -121,6 +128,7 @@ public final class McrtCounters {
                 LIGHT_UPDATE_POSITIONS_COMPLETED.get(),
                 LIGHT_SOURCE_TRANSITIONS.get(),
                 CHUNKS_LOAD_COMPLETED.get(),
+                CHUNKS_GENERATED.get(),
                 CHUNKS_UNLOADED.get()
         );
     }
@@ -136,6 +144,7 @@ public final class McrtCounters {
         LIGHT_UPDATE_POSITIONS_COMPLETED.set(0);
         LIGHT_SOURCE_TRANSITIONS.set(0);
         CHUNKS_LOAD_COMPLETED.set(0);
+        CHUNKS_GENERATED.set(0);
         CHUNKS_UNLOADED.set(0);
         DIMENSION_TICKS.clear();
         MAX_CONCURRENT_DIMENSION_TICKS.set(0);
@@ -156,6 +165,7 @@ public final class McrtCounters {
             long lightUpdatePositionsCompleted,
             long lightSourceTransitions,
             long chunksLoadCompleted,
+            long chunksGenerated,
             long chunksUnloaded
     ) {
     }
