@@ -693,7 +693,11 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
             errors.append(f"warm-up window {index} completed_work must be a non-negative integer")
             continue
         rate = event.get("throughput_per_second")
-        derived_rate = float(work) / 30.0
+        derived_rate = (
+            float(work) / float(duration)
+            if _finite_nonnegative(duration) and float(duration) > 0
+            else 0.0
+        )
         if rate is not None and (
             not _finite_nonnegative(rate)
             or not math.isclose(float(rate), derived_rate, rel_tol=0.01, abs_tol=0.001)
@@ -777,7 +781,9 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
             if queue_measured and streak[-1]["queue_depth_end"] > streak[0]["queue_depth_start"]:
                 continue
             stable = {
-                "time_to_steady_state_seconds": streak[-1]["start_seconds"] + 30,
+                "time_to_steady_state_seconds": (
+                    streak[-1]["start_seconds"] + streak[-1]["duration_seconds"]
+                ),
                 "stabilized_throughput_per_second": median,
                 "queue_depth_checked": queue_measured,
                 "window_indexes": [item["index"] for item in streak],
