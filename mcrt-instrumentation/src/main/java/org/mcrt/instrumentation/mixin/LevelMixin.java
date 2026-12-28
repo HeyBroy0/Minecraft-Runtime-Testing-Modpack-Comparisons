@@ -31,13 +31,14 @@ public abstract class LevelMixin {
     }
 
     @Inject(
-            method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z",
+            method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
             at = @At("RETURN")
     )
     private void mcrt$countLightSourceTransition(
             BlockPos pos,
             BlockState newState,
             int flags,
+            int updateLimit,
             CallbackInfoReturnable<Boolean> cir
     ) {
         BlockState before = MCRT_BEFORE_SET_BLOCK.get();
