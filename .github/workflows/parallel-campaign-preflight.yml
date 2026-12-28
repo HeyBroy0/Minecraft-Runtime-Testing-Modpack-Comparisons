@@ -8,7 +8,7 @@ on:
       - "configs/parallel-mod-campaign-plan.json"
       - "configs/cpu-scaling-campaign-plan.json"
       - "configs/runtime-overlays/**"
-      - "scripts/validate_parallel_campaign_plan.py"
+      - "scripts/validate_parallel_campaign_plan.py"\n      - "scripts/parallel_campaign_schedule.py"
       - "scripts/validate_modpack_lock.py"
       - "tests/**"
       - ".github/workflows/parallel-campaign-preflight.yml"
@@ -63,7 +63,7 @@ jobs:
             configs/parallel-mod-campaign-plan.json \
             --campaign "${{ inputs.campaign || 'all' }}" \
             --output results/parallel-campaign-preflight.json
-      - name: Validate full-pack lock when supplied
+      - name: Expand paired run counts and planning estimates\n        run: python scripts/parallel_campaign_schedule.py configs/parallel-mod-campaign-plan.json --output results/parallel-campaign-schedule.json\n      - name: Validate full-pack lock when supplied
         shell: bash
         run: |
           if [[ -f configs/full-modpack-lock.json ]]; then
@@ -80,6 +80,7 @@ jobs:
           name: parallel-campaign-preflight-${{ github.run_id }}
           path: |
             results/parallel-campaign-preflight.json
+            results/parallel-campaign-schedule.json
             configs/parallel-mod-campaign-plan.json
             configs/cpu-scaling-campaign-plan.json
           if-no-files-found: warn

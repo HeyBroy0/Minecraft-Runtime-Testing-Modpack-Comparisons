@@ -413,7 +413,11 @@
           "title": "Controlled light-update propagation",
           "model": "Repeat deterministic source-block changes across a fixed loaded volume and wait for lighting propagation to converge.",
           "fixture": {
-            "independent_regions": 4,
+            "independent_regions": [
+              1,
+              2,
+              4
+            ],
             "source_transitions_per_cycle": 128,
             "sky_and_block_light_separated": true
           },
@@ -444,7 +448,12 @@
           "model": "Separate interaction experiment; report chunk generation and lighting work independently.",
           "fixture": {
             "fresh_chunk_manifest_required": true,
-            "light_workload_manifest_required": true
+            "light_workload_manifest_required": true,
+            "independent_regions": [
+              1,
+              2,
+              4
+            ]
           },
           "primary_metrics": [
             "chunks_completed_per_second",
