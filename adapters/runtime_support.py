@@ -674,7 +674,7 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
         server_tick_end = event.get("server_tick_end")
         wall_duration = None
         if (
-            type(monotonic_start_ns) is not int or monotonic_start_ns < 0
+            type(monotonic_start_ns) is not int
             or type(monotonic_end_ns) is not int or monotonic_end_ns <= monotonic_start_ns
         ):
             errors.append(f"warm-up window {index} requires an increasing monotonic nanosecond interval")
@@ -807,7 +807,7 @@ def validate_runtime_telemetry(events, spec, effective_worker_counts=None):
         post_wall_duration = None
         post_tick_delta = None
         if (
-            type(post_monotonic_start_ns) is not int or post_monotonic_start_ns < 0
+            type(post_monotonic_start_ns) is not int
             or type(post_monotonic_end_ns) is not int or post_monotonic_end_ns <= post_monotonic_start_ns
         ):
             errors.append("post_warmup requires an increasing monotonic nanosecond interval")
