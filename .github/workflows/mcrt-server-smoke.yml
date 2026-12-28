@@ -73,6 +73,7 @@ jobs:
           path: |
             results/mcrt-server-smoke.log
             results/mcrt-server-smoke.summary.json
+            build/mcrt-smoke/bootstrap-server.log
             build/mcrt-smoke/build-manifest.json
           if-no-files-found: warn
           retention-days: 90

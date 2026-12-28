@@ -228,21 +228,35 @@ def bootstrap_world(server_root, log_path, timeout_seconds):
     deadline = time.monotonic() + timeout_seconds
     try:
         while time.monotonic() < deadline:
-            if process.poll() is not None:
-                raise RuntimeError(f"Fabric server exited during first boot (exit {process.returncode}).")
+            # Drain queued output before checking process.poll(): a short-lived
+            # failed server can exit after writing its useful diagnostics.
             try:
-                line = lines.get(timeout=0.5)
-            except queue.Empty:
+                line = lines.get(timeout=0.25)
+                tail.append(line)
+                tail = tail[-80:]
+                if re.search(r"Done \\(", line, re.IGNORECASE):
+                    ready = True
+                    break
                 continue
-            tail.append(line)
-            tail = tail[-40:]
-            if re.search(r"Done \(", line, re.IGNORECASE):
-                ready = True
-                break
+            except queue.Empty:
+                pass
+            if process.poll() is not None:
+                # Give the reader one final opportunity to enqueue buffered lines.
+                time.sleep(0.1)
+                while True:
+                    try:
+                        tail.append(lines.get_nowait())
+                    except queue.Empty:
+                        break
+                tail = tail[-80:]
+                raise RuntimeError(
+                    f"Fabric server exited during first boot (exit {process.returncode}). "
+                    "Last server log lines:\\n" + "\\n".join(tail[-50:])
+                )
         if not ready:
             raise TimeoutError(
                 f"Fabric server did not reach the readiness line within {timeout_seconds}s. "
-                + "\n".join(tail[-20:])
+                + "\\n".join(tail[-40:])
             )
         process.stdin.write("save-all flush\n")
         process.stdin.flush()
