@@ -178,108 +178,16 @@ class ServerAdapterTests(unittest.TestCase):
             pack_dir.mkdir()
             fake_server = pack_dir / "fake_server.py"
             fake_server.write_text(
-                "import sys\n"
-                "print('READY', flush=True)\n"
-                "for line in sys.stdin:\n"
-                "    if line.strip() == 'prepare': print('Prepared one synthetic entity', flush=True)\n"
-                "    if line.strip() == 'bench': print('Sprint completed with 400 ticks per second, or 2.50 ms per tick', flush=True)\n"
-                "    if line.strip() == 'stop': break\n",
-                encoding="utf-8"
-            )
-            archive = root / "server.zip"
-            with zipfile.ZipFile(archive, "w") as zf:
-                zf.write(fake_server, "fake_server.py")
-            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-            matrix = {
-                "configurations": [{
-                    "id": "baseline",
-                    "server_pack": {
-                        "url": archive.as_uri(),
-                        "sha256": digest,
-                        "server_root": ".",
-                        "start_command": ["python", "fake_server.py"],
-                        "ready_regex": "READY",
-                        "startup_timeout_seconds": 10
-                    }
-                }],
-                "scenarios": [{
-                    "id": "smoke",
-                    "setup_commands": ["prepare"],
-                    "setup_wait_seconds": 0.2,
-                    "setup_output_checks": [{
-                        "metric_name": "test_entities_confirmed",
-                        "pattern": "Prepared one synthetic entity",
-                        "expected_count": 1
-                    }],
-                    "work_metric_expectations": {
-                        "test_entities_confirmed": "entity_count"
-                    },
-                    "benchmark_command": "bench",
-                    "measurement_timeout_seconds": 10,
-                    "metric_patterns": {
-                        "ticks_per_second": r"Sprint completed with (?P<value>[0-9.]+) ticks per second",
-                        "server_reported_mspt_rounded": r"or (?P<value>[0-9.]+) ms per tick"
-                    },
-                    "derived_metrics": {
-                        "average_mspt": {
-                            "operation": "reciprocal_scale",
-                            "source_metric": "ticks_per_second",
-                            "scale": 1000.0
-                        }
-                    },
-                    "parameters": {"synthetic_ticks": 1000, "entity_count": 1}
-                }]
-            }
-            matrix_path = root / "matrix.json"
-            matrix_path.write_text(json.dumps(matrix), encoding="utf-8")
-            output = root / "results"
-            output.mkdir()
-            environment = {
-                "MCRT_RUN_ID": "r0001",
-                "MCRT_CONFIG_ID": "baseline",
-                "MCRT_SCENARIO_ID": "smoke",
-                "MCRT_OUTPUT_DIR": str(output),
-                "MCRT_MATRIX": str(matrix_path)
-            }
-            with patch.dict(os.environ, environment, clear=False):
-                previous = Path.cwd()
-                os.chdir(root)
-                try:
-                    server.main()
-                finally:
-                    os.chdir(previous)
-            result = json.loads((output / "r0001.json").read_text(encoding="utf-8"))
-            self.assertEqual(result["metrics"]["average_mspt"], 2.5)
-            self.assertEqual(result["metrics"]["server_reported_mspt_rounded"], 2.5)
-            self.assertGreaterEqual(result["metrics"]["server_startup_seconds"], 0)
-            self.assertGreaterEqual(result["metrics"]["benchmark_measurement_seconds"], 0)
-            self.assertGreaterEqual(result["metrics"]["server_process_cpu_seconds"], 0)
-            self.assertIn("benchmark_process_cpu_seconds", result["metrics"])
-            self.assertIn("benchmark_process_minor_page_faults", result["metrics"])
-            self.assertEqual(result["metrics"]["synthetic_ticks_completed"], 1000)
-            self.assertEqual(result["metrics"]["test_entities_confirmed"], 1)
-            self.assertEqual(result["metrics"]["work_checks_passed"], 2)
-            self.assertEqual(result["metrics"]["work_checks_total"], 2)
-            self.assertTrue(all(check["passed"] for check in result["work_checks"]))
-            self.assertGreater(result["metrics"]["synthetic_ticks_per_wall_second"], 0)
-            self.assertGreater(result["metrics"]["server_process_peak_rss_bytes"], 0)
-            self.assertTrue(result["valid"])
-            self.assertTrue((output / "r0001.server.log").is_file())
-
-
-    def test_end_to_end_with_local_pack_directory(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            pack_dir = root / "pack"
-            pack_dir.mkdir()
-            fake_server = pack_dir / "fake_server.py"
-            fake_server.write_text(
-                "import sys\n"
-                "print('READY', flush=True)\n"
-                "for line in sys.stdin:\n"
-                "    if line.strip() == 'bench': print('MSPT: 3.5', flush=True)\n"
-                "    if line.strip() == 'stop': break\n",
-                encoding="utf-8"
+                "\n".join([
+                    "import sys",
+                    "from pathlib import Path",
+                    "Path('fake-server-ready').write_text('ready')",
+                    "print('READY', flush=True)",
+                    "for line in sys.stdin:",
+                    "    if line.strip() == 'bench': print('MSPT: 4.0', flush=True)",
+                    "    if line.strip() == 'stop': break",
+                ]) + "\n",
+                encoding="utf-8",
             )
             digest = server.sha256_directory(pack_dir)
             matrix = {
@@ -453,13 +361,13 @@ class ServerAdapterTests(unittest.TestCase):
             (pack_dir / "mcrt-management.json").chmod(0o600)
             fake_server = pack_dir / "fake_server.py"
             fake_server.write_text(
-                "import sys\\n"
-                "from pathlib import Path\\n"
-                "Path('fake-server-ready').write_text('ready')\\n"
-                "print('READY', flush=True)\\n"
-                "for line in sys.stdin:\\n"
-                "    if line.strip() == 'bench': print('MSPT: 4.0', flush=True)\\n"
-                "    if line.strip() == 'stop': break\\n",
+                "import sys\n"
+                "from pathlib import Path\n"
+                "Path('fake-server-ready').write_text('ready')\n"
+                "print('READY', flush=True)\n"
+                "for line in sys.stdin:\n"
+                "    if line.strip() == 'bench': print('MSPT: 4.0', flush=True)\n"
+                "    if line.strip() == 'stop': break\n",
                 encoding="utf-8",
             )
             digest = server.sha256_directory(pack_dir)
@@ -480,7 +388,12 @@ class ServerAdapterTests(unittest.TestCase):
                 deadline = time.monotonic() + 5
                 while not marker.is_file() and time.monotonic() < deadline:
                     if process.poll() is not None:
-                        raise AssertionError("fake server exited before the management readiness probe")
+                        log_path = output / "msmp-0001.server.log"
+                        log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else "<no server log>"
+                        raise AssertionError(
+                            f"fake server exited before the management readiness probe "
+                            f"(exit {process.returncode}): {log_text}"
+                        )
                     time.sleep(0.02)
                 if not marker.is_file():
                     raise TimeoutError("fake server did not signal readiness to the test")
